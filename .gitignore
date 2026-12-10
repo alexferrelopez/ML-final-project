@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.ipynb_checkpoints/
+
+# Streamlit
+.streamlit/secrets.toml
+
+# IDE i sistema
+.vscode/
+.idea/
+.cursor/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Dades: es baixen i es generen amb src/01_download_data.py i src/02_build_dataset.py
+data/raw/
+data/processed/
+
+# Models entrenats: depenen de la versió de scikit-learn; cadascú executa el pipeline 01-09
+models/*.joblib

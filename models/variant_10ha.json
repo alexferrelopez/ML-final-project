@@ -1,0 +1,15 @@
+{
+  "llindar_ha": 10.0,
+  "millor_model": "Random Forest",
+  "positius_train": 129,
+  "positius_test": 43,
+  "test": {
+    "ROC-AUC": 0.7561584319901016,
+    "PR-AUC": 0.08599178775798029,
+    "Recall": 0.4883720930232558,
+    "Precision": 0.0875,
+    "% alertes": 0.14142604596346495,
+    "Brier": 0.02782357594023071
+  },
+  "pr_auc_test_model_1ha": 0.1348276712793059
+}
