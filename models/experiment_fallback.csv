@@ -1,0 +1,3 @@
+strategy,fires,large_fires,alerts,caught,recall,precision,location_available
+baseline_alert,643,76,191,45,0.5921052631578947,0.2356020942408377,617
+hybrid_alert,643,76,194,46,0.6052631578947368,0.23711340206185566,617

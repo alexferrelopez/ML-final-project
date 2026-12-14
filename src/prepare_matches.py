@@ -15,8 +15,7 @@ e['municipality_key'] = (e['idprovincia'] * 1000 + e['idmunicipio']).astype(int)
 p['date_key'] = pd.to_datetime(p['data']).dt.strftime('%Y-%m-%d')
 e['date_key'] = pd.to_datetime(e['deteccion'], errors='coerce').dt.strftime('%Y-%m-%d')
 p['area_key'] = (p['ha_forestal'] * 100).round().astype('Int64')
-f = (e['superficiearboladatotal'].fillna(0) + e['superficienoarboladatotal'].fillna(0)
-     - e['superficienoarboladaagricola'].fillna(0) - e['superficienoarboladaotras'].fillna(0))
+f = e['superficiearboladatotal'] + e['superficienoarboladatotal']
 e['area_key'] = (f * 100).round().astype('Int64')
 keys = ['date_key', 'municipality_key', 'area_key']
 p['key_count'] = p.groupby(keys, dropna=False)['municipality_key'].transform('size')
