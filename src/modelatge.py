@@ -4,46 +4,57 @@
 Les fan servir 05_train_models.py (objectiu >= 1 ha) i 09_variant_10ha.py (objectiu >= 10 ha),
 així les dues anàlisis són exactament el mateix procediment amb un objectiu diferent.
 
-El desbalanceig de classes es tracta de dues maneres, sense crear dades sintètiques:
-  - class_weight="balanced": cada incendi gran real pesa més a la funció de pèrdua
-    (pes inversament proporcional a la freqüència de la seva classe).
-  - L'elecció del llindar de decisió amb un criteri operatiu (recall mínim), en lloc de 0,5.
+Validació creuada: Leave-One-Year-Out (LeaveOneGroupOut sobre els 11 anys de train 2011-2021),
+sense leakage temporal ni d'episodis meteorològics.
 """
 
+import warnings
+
+import lightgbm as lgb
 import numpy as np
 import pandas as pd
+from catboost import CatBoostClassifier
 from sklearn.base import clone
 from sklearn.dummy import DummyClassifier
-from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
+from sklearn.ensemble import (ExtraTreesClassifier, HistGradientBoostingClassifier,
+                              RandomForestClassifier, VotingClassifier)
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (accuracy_score, average_precision_score, brier_score_loss, f1_score,
                              precision_recall_curve, precision_score, recall_score, roc_auc_score,
                              roc_curve)
-from sklearn.model_selection import GridSearchCV, GroupKFold, cross_val_predict
+from sklearn.model_selection import GridSearchCV, LeaveOneGroupOut, cross_val_predict
 from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import SplineTransformer
 from sklearn.tree import DecisionTreeClassifier
 
 from config import RANDOM_STATE, RECALL_MINIM
 from features import Regla30, make_preprocessor
 
-# Validació creuada agrupada per any: els incendis del mateix dia (i de la mateixa onada de calor)
-# queden sempre al mateix fold.
-CV = GroupKFold(n_splits=5)
+warnings.filterwarnings("ignore", category=UserWarning)
+
+# Validació creuada Leave-One-Year-Out (11 folds, un per any de 2011 a 2021):
+# cada fold avalua una temporada sencera mai vista.
+CV = LeaveOneGroupOut()
 
 NOM_LR = "Regressió logística"
+NOM_SPLINE_LR = "Regressió logística (Splines)"
 NOM_ARBRE = "Arbre de decisió"
 NOM_RF = "Random Forest"
+NOM_ET = "Extra Trees"
 NOM_GB = "Gradient Boosting"
+NOM_LGBM = "LightGBM"
+NOM_CAT = "CatBoost"
+NOM_ENS = "Ensemble (LGBM+Cat+ET+RF)"
 NOM_DUMMY = "Baseline: Dummy (proporció)"
 NOM_REGLA = "Baseline: regla del 30"
 
 
 def crea_models(numeriques, categoriques):
-    """Els 2 baselines i els 4 models, cadascun amb la seva graella d'hiperparàmetres."""
+    """Els 2 baselines i els models principals, cadascun amb la seva graella d'hiperparàmetres."""
     sufix = "_est" if "temp_max_est" in numeriques else ""
 
-    def pre(scale):
-        return make_preprocessor(numeriques, categoriques, scale=scale)
+    def pre(scale, impute=True):
+        return make_preprocessor(numeriques, categoriques, scale=scale, impute=impute)
 
     return {
         NOM_DUMMY: (DummyClassifier(strategy="prior"), None),
@@ -51,24 +62,49 @@ def crea_models(numeriques, categoriques):
         NOM_LR: (
             Pipeline([("pre", pre(True)),
                       ("clf", LogisticRegression(class_weight="balanced", max_iter=5000))]),
-            {"clf__C": [0.01, 0.1, 1, 10, 100]},
+            {"clf__C": [0.01, 0.1, 1, 10]},
+        ),
+        NOM_SPLINE_LR: (
+            Pipeline([("pre", pre(True)),
+                      ("spl", SplineTransformer(n_knots=4, degree=2, include_bias=False)),
+                      ("clf", LogisticRegression(max_iter=5000))]),
+            {"clf__C": [0.005, 0.02, 0.1]},
         ),
         NOM_ARBRE: (
             Pipeline([("pre", pre(False)),
                       ("clf", DecisionTreeClassifier(class_weight="balanced", random_state=RANDOM_STATE))]),
-            {"clf__max_depth": [3, 4, 5, 6, 8], "clf__min_samples_leaf": [20, 50, 100]},
+            {"clf__max_depth": [3, 4, 5, 6], "clf__min_samples_leaf": [30, 60, 100]},
         ),
         NOM_RF: (
             Pipeline([("pre", pre(False)),
-                      ("clf", RandomForestClassifier(n_estimators=300, class_weight="balanced_subsample",
-                                                     n_jobs=-1, random_state=RANDOM_STATE))]),
-            {"clf__min_samples_leaf": [5, 10, 20, 40], "clf__max_features": ["sqrt", 0.5]},
+                      ("clf", RandomForestClassifier(n_estimators=400, n_jobs=-1, random_state=RANDOM_STATE))]),
+            {"clf__min_samples_leaf": [8, 15], "clf__max_features": ["sqrt", 0.4]},
+        ),
+        NOM_ET: (
+            Pipeline([("pre", pre(False)),
+                      ("clf", ExtraTreesClassifier(n_estimators=400, n_jobs=-1, random_state=RANDOM_STATE))]),
+            {"clf__min_samples_leaf": [8, 12, 16], "clf__max_features": ["sqrt", 0.5]},
         ),
         NOM_GB: (
-            Pipeline([("pre", pre(False)),
-                      ("clf", HistGradientBoostingClassifier(class_weight="balanced", max_iter=300,
+            Pipeline([("pre", pre(False, impute=False)),
+                      ("clf", HistGradientBoostingClassifier(max_iter=300, min_samples_leaf=30,
                                                              random_state=RANDOM_STATE))]),
-            {"clf__learning_rate": [0.02, 0.05, 0.1], "clf__max_depth": [2, 3, 4]},
+            {"clf__learning_rate": [0.02, 0.04], "clf__max_depth": [2, 3, 4],
+             "clf__l2_regularization": [1.0, 5.0]},
+        ),
+        NOM_LGBM: (
+            Pipeline([("pre", pre(False, impute=False)),
+                      ("clf", lgb.LGBMClassifier(n_estimators=300, subsample=0.8, subsample_freq=1,
+                                                 colsample_bytree=0.7, reg_alpha=1.0, reg_lambda=5.0,
+                                                 random_state=RANDOM_STATE, verbose=-1, n_jobs=-1))]),
+            {"clf__learning_rate": [0.02, 0.03], "clf__num_leaves": [7, 15],
+             "clf__min_child_samples": [30, 50]},
+        ),
+        NOM_CAT: (
+            Pipeline([("pre", pre(False, impute=False)),
+                      ("clf", CatBoostClassifier(iterations=400, random_seed=RANDOM_STATE,
+                                                 allow_writing_files=False, verbose=0, thread_count=-1))]),
+            {"clf__learning_rate": [0.02, 0.04], "clf__depth": [4, 5], "clf__l2_leaf_reg": [5.0, 10.0]},
         ),
     }
 
@@ -83,7 +119,6 @@ def metriques(y, p, llindar):
         "F1": f1_score(y, pred, zero_division=0),
         "Accuracy": accuracy_score(y, pred),
         "% alertes": pred.mean(),
-        # Brier: error quadràtic de la puntuació com a probabilitat (0 = perfecte). Mesura la calibració.
         "Brier": brier_score_loss(y, np.clip(p, 0, 1)),
     }
 
@@ -112,9 +147,28 @@ def taula_llindars(y, p, llindars):
     return pd.DataFrame(files)
 
 
-def ajusta_i_avalua(models, X_train, y_train, groups, X_test, y_test, verbose=True):
-    """Per a cada model: cerca d'hiperparàmetres (GroupKFold per anys, PR-AUC), prediccions
-    fora de fold (OOF) del train per triar els llindars, i avaluació final al test."""
+def _avalua_i_desa(nom, model, params, p_oof, p_test, y_train, y_test,
+                   resultats, prob_test, prob_oof, ajustats, verbose=True):
+    prob_test[nom], prob_oof[nom], ajustats[nom] = p_test, p_oof, model
+    if nom == NOM_DUMMY:
+        llindars = {"0,5": 0.5}
+    else:
+        llindars = {"Youden": llindar_youden(y_train, p_oof),
+                    f"Recall >= {RECALL_MINIM:.0%}": llindar_recall_minim(y_train, p_oof)}
+    for criteri, llindar in llindars.items():
+        for conjunt, y, p in [("CV train", y_train, p_oof), ("Test", y_test, p_test)]:
+            resultats.append({"Model": nom, "Conjunt": conjunt, "Criteri llindar": criteri,
+                              "Llindar": llindar, **metriques(y, p, llindar), "Hiperparàmetres": params})
+    if verbose:
+        print(f"{nom:32s} CV PR-AUC={average_precision_score(y_train, p_oof):.3f}  "
+              f"CV ROC={roc_auc_score(y_train, p_oof):.3f}  "
+              f"Test PR-AUC={average_precision_score(y_test, p_test):.3f}  "
+              f"Test ROC={roc_auc_score(y_test, p_test):.3f}  {params}")
+
+
+def ajusta_i_avalua(models, X_train, y_train, groups, X_test, y_test, verbose=True, amb_ensemble=True):
+    """Per a cada model: cerca d'hiperparàmetres (LOYO per anys, PR-AUC), prediccions OOF del
+    train per triar els llindars, ensemble soft dels 4 models d'arbres diversos, i avaluació final."""
     resultats, prob_test, prob_oof, ajustats = [], {}, {}, {}
     for nom, (model, grid) in models.items():
         if grid:
@@ -126,33 +180,32 @@ def ajusta_i_avalua(models, X_train, y_train, groups, X_test, y_test, verbose=Tr
             params = {}
 
         p_oof = cross_val_predict(clone(model), X_train, y_train, cv=CV, groups=groups,
-                                  method="predict_proba")[:, 1]
+                                  method="predict_proba", n_jobs=-1)[:, 1]
         model.fit(X_train, y_train)
         p_test = model.predict_proba(X_test)[:, 1]
-        prob_test[nom], prob_oof[nom], ajustats[nom] = p_test, p_oof, model
+        _avalua_i_desa(nom, model, params, p_oof, p_test, y_train, y_test,
+                       resultats, prob_test, prob_oof, ajustats, verbose=verbose)
 
-        if nom == NOM_DUMMY:
-            llindars = {"0,5": 0.5}
-        else:
-            llindars = {"Youden": llindar_youden(y_train, p_oof),
-                        f"Recall >= {RECALL_MINIM:.0%}": llindar_recall_minim(y_train, p_oof)}
-        for criteri, llindar in llindars.items():
-            for conjunt, y, p in [("CV train", y_train, p_oof), ("Test", y_test, p_test)]:
-                resultats.append({"Model": nom, "Conjunt": conjunt, "Criteri llindar": criteri,
-                                  "Llindar": llindar, **metriques(y, p, llindar), "Hiperparàmetres": params})
-        if verbose:
-            print(f"{nom:30s} CV PR-AUC={average_precision_score(y_train, p_oof):.3f}  "
-                  f"Test PR-AUC={average_precision_score(y_test, p_test):.3f}  {params}")
+    # Ensemble soft dels 4 models d'arbres diversos (LGBM + CatBoost + Extra Trees + Random Forest)
+    membres = [(k, ajustats[k]) for k in [NOM_LGBM, NOM_CAT, NOM_ET, NOM_RF] if k in ajustats]
+    if amb_ensemble and len(membres) == 4:
+        ens = VotingClassifier(
+            estimators=[(f"m{i}", clone(m)) for i, (_, m) in enumerate(membres)],
+            voting="soft",
+        )
+        # Les prediccions OOF de l'ensemble són exactament la mitjana de les OOF dels seus membres
+        p_oof_ens = np.mean([prob_oof[k] for k, _ in membres], axis=0)
+        ens.fit(X_train, y_train)
+        p_test_ens = ens.predict_proba(X_test)[:, 1]
+        _avalua_i_desa(NOM_ENS, ens, {"membres": [k for k, _ in membres]},
+                       p_oof_ens, p_test_ens, y_train, y_test,
+                       resultats, prob_test, prob_oof, ajustats, verbose=verbose)
+
     return pd.DataFrame(resultats), prob_test, prob_oof, ajustats
 
 
 def bootstrap_aparellat(y, probs, parelles, n=1000, seed=RANDOM_STATE):
-    """Bootstrap APARELLAT de la diferència de PR-AUC entre parelles de models.
-
-    A cada rèplica es remostregen els mateixos incendis per a tots els models, així la
-    variabilitat de la mostra afecta igual als dos models i només queda la diferència real.
-    Si l'interval del 95 % de la diferència no inclou el 0, la diferència és significativa.
-    """
+    """Bootstrap APARELLAT de la diferència de PR-AUC entre parelles de models."""
     y = np.asarray(y)
     rng = np.random.default_rng(seed)
     difs = {par: [] for par in parelles}

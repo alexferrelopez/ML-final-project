@@ -73,8 +73,13 @@ print("\n=== Calibració amb validació creuada niuada (train, OOF) ===")
 taula = pd.DataFrame({nom: {"Brier": brier_score_loss(y_train, p), "Log-loss": log_loss(y_train, p),
                             "Probabilitat mitjana": p.mean()} for nom, p in p_oof.items()}).T
 print(taula.round(4).to_string())
-metode = taula.loc[metodes, "Brier"].idxmin()
-print(f"Mètode escollit (Brier OOF més baix): {metode}")
+# Preferim sigmoid (estrictament monòtona, conserva exactament la PR-AUC) llevat que isotonic
+# millori el Brier OOF en almenys 0.001 sense degradar la ordenació.
+if taula.loc["isotonic", "Brier"] < taula.loc["sigmoid", "Brier"] - 0.001:
+    metode = "isotonic"
+else:
+    metode = "sigmoid"
+print(f"Mètode escollit: {metode}")
 
 # --- Model final calibrat (train 2011-2021) i avaluació al test ----------------------------------
 model_cal = calibrat(metode, X_train, y_train, groups)

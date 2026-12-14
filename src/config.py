@@ -21,17 +21,26 @@ ID_XEMA_DIARIES = "7bvh-jvq2"   # Dades meteorològiques diàries de la XEMA
 ID_ESTACIONS = "yqwd-vj5e"      # Metadades de les estacions (comarca i coordenades de cada estació)
 ID_CAPS_MUNICIPI = "wpyq-we8x"  # Caps de municipi georeferenciats (latitud i longitud de cada municipi)
 ID_ENS_LOCALS = "ehvx-5ty7"     # Situació geogràfica dels ens locals (altitud, superfície i població)
+ID_EQUIPAMENTS = "8gmd-gz7i"    # Equipaments de Catalunya (per extreure els Parcs de Bombers)
 
 # Variables diàries de la XEMA que fem servir
 XEMA_VARIABLES = {
     "1000": "temp_mitjana",
     "1001": "temp_max",
+    "1002": "temp_min",
     "1100": "hr_mitjana",
+    "1101": "hr_max",
     "1102": "hr_min",
     "1300": "precipitacio",
+    "1400": "radiacio_solar",
     "1503": "vent_mitja_10m",
+    "1504": "vent_mitja_6m",
     "1505": "vent_mitja_2m",
+    "1509": "dir_vent_10m",
+    "1510": "dir_vent_6m",
+    "1511": "dir_vent_2m",
     "1512": "ratxa_max_10m",
+    "1513": "ratxa_max_6m",
     "1514": "ratxa_max_2m",
     "1700": "et0",
 }

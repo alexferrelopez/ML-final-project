@@ -36,8 +36,9 @@ from sklearn.model_selection import StratifiedKFold, cross_val_predict
 
 from config import ANY_FI_TRAIN, DATA_PROCESSED, FIGURES, MODELS, RANDOM_STATE, RECALL_MINIM
 from features import TARGET, variables_escollides
-from modelatge import (NOM_ARBRE, NOM_GB, NOM_LR, NOM_REGLA, NOM_RF, ajusta_i_avalua,
-                       bootstrap_aparellat, crea_models, taula_llindars)
+from modelatge import (NOM_ARBRE, NOM_CAT, NOM_ENS, NOM_ET, NOM_GB, NOM_LGBM, NOM_LR, NOM_REGLA,
+                       NOM_RF, NOM_SPLINE_LR, ajusta_i_avalua, bootstrap_aparellat, crea_models,
+                       taula_llindars)
 
 warnings.filterwarnings("ignore", category=UserWarning)
 pd.set_option("display.width", 220)
@@ -134,13 +135,16 @@ yt = y_test.to_numpy()
 rng = np.random.default_rng(RANDOM_STATE)
 mostres = [idx for idx in (rng.integers(0, len(yt), len(yt)) for _ in range(1000)) if yt[idx].sum() > 0]
 print("\n=== Interval de confiança del 95 % de la PR-AUC al test (bootstrap, 1000 mostres) ===")
-for m in [NOM_LR, NOM_GB, NOM_RF, NOM_ARBRE, NOM_REGLA]:
+for m in [NOM_ENS, NOM_LGBM, NOM_CAT, NOM_ET, NOM_RF, NOM_GB, NOM_SPLINE_LR, NOM_LR, NOM_ARBRE, NOM_REGLA]:
+    if m not in prob_test:
+        continue
     v = [average_precision_score(yt[i], prob_test[m][i]) for i in mostres]
-    print(f"{m:28s} {average_precision_score(yt, prob_test[m]):.3f}  "
+    print(f"{m:32s} {average_precision_score(yt, prob_test[m]):.3f}  "
           f"[{np.percentile(v, 2.5):.3f} - {np.percentile(v, 97.5):.3f}]")
 
-parelles = [(NOM_LR, NOM_GB), (NOM_LR, NOM_RF), (NOM_LR, NOM_ARBRE), (NOM_LR, NOM_REGLA),
-            (NOM_GB, NOM_RF), (NOM_GB, NOM_REGLA)]
+parelles = [(millor, NOM_LR), (millor, NOM_GB), (millor, NOM_RF),
+            (millor, NOM_LGBM), (millor, NOM_CAT), (millor, NOM_REGLA), (NOM_LR, NOM_REGLA)]
+parelles = list(dict.fromkeys(p for p in parelles if p[0] != p[1] and p[0] in prob_test and p[1] in prob_test))
 boot = bootstrap_aparellat(yt, prob_test, parelles)
 boot.to_csv(MODELS / "bootstrap_aparellat.csv", index=False)
 print("\n=== Bootstrap APARELLAT de la diferència de PR-AUC al test (A - B) ===")

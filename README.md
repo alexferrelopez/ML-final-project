@@ -19,7 +19,9 @@ la superfície.
 | Dades meteorològiques diàries XEMA (Meteocat) | Temperatura, humitat, pluja, vent i evapotranspiració per estació | [7bvh-jvq2](https://analisi.transparenciacatalunya.cat/d/7bvh-jvq2) |
 | Metadades de les estacions XEMA | Comarca i coordenades de cada estació | [yqwd-vj5e](https://analisi.transparenciacatalunya.cat/d/yqwd-vj5e) |
 | Caps de municipi georeferenciats | Latitud i longitud de cada municipi | [wpyq-we8x](https://analisi.transparenciacatalunya.cat/d/wpyq-we8x) |
-| Situació geogràfica dels ens locals | Altitud, superfície i població de cada municipi | [ehvx-5ty7](https://analisi.transparenciacatalunya.cat/d/ehvx-5ty7) |
+| Situació geogràfica dels ens locals | Altitud, superfície, orografia i població de cada municipi | [ehvx-5ty7](https://analisi.transparenciacatalunya.cat/d/ehvx-5ty7) |
+| Equipaments de Catalunya (Parcs de Bombers) | Coordenades de 144 parcs de bombers | [8gmd-gz7i](https://analisi.transparenciacatalunya.cat/d/8gmd-gz7i) |
+| Històric EGIF 1995-2010 (opcional local) | Priors estructurals per municipi estrictament previs a 2011 | `data/raw/egif_pif_1968_2023.csv.gz` |
 
 ## Com executar-ho
 
@@ -136,9 +138,36 @@ data/raw, data/processed, figures/, models/
 - **Variant ≥ 10 ha** (`09_variant_10ha.py`, amb `LLINDAR_HA_VARIANT` a `config.py`): el mateix
   procediment amb un objectiu més exigent.
 
+### Millores de la versió 3
+
+- **Qualitat de dades i unions (`01_download_data.py`, `02_build_dataset.py`, `fwi.py`):**
+  - **Normalització del vent a 10 m**: incorpora les estacions de 6 m (`1504`/`1513`, abans omeses) i escala el vent de 6 m i 2 m a 10 m amb el perfil potencial ($\alpha = 0,16$).
+  - **Unió meteorològica 3D i estació específica de vent**: selecciona l'estació propera penalitzant el desnivell (100 m $\approx$ 1 km), ajusta la temperatura per gradient altitudinal ($-6,5\,^\circ\text{C/km}$) i cerca l'estació més propera amb **vent real** (passa d'un 82,6 % a un **100,0 %** dels incendis amb vent local real) recalculant ISI/FWI.
+  - **FWI mediterrani (`fwi.py`)**: factors de durada del dia ajustats a la latitud de Catalunya (~41,5° N).
+  - **Variables noves + depuració**: radiació solar global (`1400`), direcció del vent descomposta en component Nord/Tramuntana i Oest/Ponent (`1509`–`1511`), recuperació nocturna (`temp_min`, `hr_max`, `amplitud_termica`), proximitat a 144 Parcs de Bombers (`dist_bombers_km`, `n_bombers_20km`) i priors estructurals EGIF estrictament previs al dataset (1995–2010), eliminant variables redundants/sorolloses (`dist_estacio_km`, `incendis_comarca_7d`, `pluja_7d`, `pluja_30d`, `dies_sense_pluja`, `balanc_hidric_30d`).
+- **Validació i modelatge (`modelatge.py`, `04`–`06`, `09`):**
+  - Validació creuada **Leave-One-Year-Out** (11 folds, un per any de 2011 a 2021).
+  - Nous models: **Regressió logística amb Splines**, **Extra Trees**, **LightGBM**, **CatBoost** i un **Ensemble soft** (LGBM + CatBoost + Extra Trees + Random Forest).
+  - **Arbres sense `class_weight="balanced"`**: millora la PR-AUC i la ROC-AUC a la CV i fa que els models ja surtin calibrats de sèrie (Brier de **0,091** a la CV i **0,080–0,081** al test sense necessitar calibració posterior).
+
 ## Resultats
 
-### Abans i després
+### Evolució v1 -> v2 -> v3
+
+| | v1: LR, meteo comarcal + comarca, Youden | v2: GB (balanced), estació + FWI + municipi, recall ≥ 60 % | v3: CatBoost (unweighted), conjunt F depurat (24 cols), LOYO CV, recall ≥ 60 % | v3: Ensemble (LGBM+Cat+ET+RF) |
+|---|---|---|---|---|
+| **CV train** PR-AUC | 0,254 | 0,272 | **0,285** | 0,281 |
+| **CV train** ROC-AUC | 0,729 | 0,738 | 0,750 | **0,754** |
+| **CV train** Brier (sense calibrar) | 0,209 | 0,198 (cal: 0,092) | **0,091** | **0,091** |
+| **Test** PR-AUC | 0,282 | 0,284 | 0,271 (LGBM: **0,284**) | 0,280 |
+| **Test** ROC-AUC | 0,753 | 0,770 | 0,768 | 0,768 |
+| **Test** Recall | 74,4 % | 65,5 % | 64,9 % | 63,7 % |
+| **Test** Precisió | 17,5 % | 23,1 % | 22,6 % (LGBM: 22,8 %) | 21,8 % |
+| **Test** % alertes | 42,1 % | 28,0 % | 28,4 % | 28,9 % |
+| **Test** Brier (sense calibrar) | 0,205 | 0,199 (cal: 0,080) | **0,081** (LGBM: **0,080**) | **0,081** |
+| **Variant ≥ 10 ha** CV / Test PR-AUC | — | 0,170 / 0,086 | — | **0,191 / 0,131** (RF/1ha: **0,142**) |
+
+### Abans i després (v1 vs v2)
 
 | | v1: regressió logística, meteo comarcal + comarca, llindar Youden | v2: Gradient Boosting, estació + FWI + municipi (sense comarca), llindar recall ≥ 60 % | v2 calibrat (sigmoid) |
 |---|---|---|---|

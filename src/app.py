@@ -132,10 +132,22 @@ with tab_pred:
 
     doy = data.dayofyear
     entrada = {f"{k}{SUFIX}": v for k, v in x.items()}
+    # Omplim automàticament les variables addicionals de l'estació (p. ex. radiació, vent dir., Tmin, HRmax)
+    for col in ["temp_min", "hr_max", "radiacio_solar", "vent_nord", "vent_oest"]:
+        if col in fila.index and f"{col}{SUFIX}" not in entrada:
+            entrada[f"{col}{SUFIX}"] = float(fila[col])
+    if f"temp_min{SUFIX}" in entrada:
+        entrada[f"amplitud_termica{SUFIX}"] = entrada[f"temp_max{SUFIX}"] - entrada[f"temp_min{SUFIX}"]
+    # Variables del municipi (altitud, densitat, coordenades, parcs de Bombers i priors EGIF)
+    for col in ["altitud_municipi", "lat", "lon", "log_superficie", "es_muntanya", "es_costa",
+                "dist_bombers_km", "n_bombers_20km", "egif_temps_resposta_med", "egif_pct_112",
+                "egif_pct_bosc_arbrat", "egif_pct_espai_protegit", "egif_log_incendis_hist"]:
+        if col in mun.index:
+            entrada[col] = mun[col]
     entrada.update({"dist_estacio_km": fila["dist_estacio_km"], "incendis_comarca_7d": incendis_7d,
                     "dia_any_sin": np.sin(2 * np.pi * doy / 365.25), "dia_any_cos": np.cos(2 * np.pi * doy / 365.25),
-                    "cap_de_setmana": int(data.dayofweek >= 5), "altitud_municipi": mun["altitud_municipi"],
-                    "log_densitat": np.log10(mun["densitat_poblacio"] + 1), "lat": mun["lat"], "lon": mun["lon"],
+                    "cap_de_setmana": int(data.dayofweek >= 5),
+                    "log_densitat": np.log10(mun["densitat_poblacio"] + 1),
                     "comarca": incendis.loc[incendis["codi_comarca"] == codi_comarca, "comarca"].mode().iat[0]
                     if (incendis["codi_comarca"] == codi_comarca).any() else comarca})
     X = pd.DataFrame([entrada])[FEATURES]

@@ -21,7 +21,7 @@ from sklearn.inspection import PartialDependenceDisplay, permutation_importance
 
 from config import ANY_FI_TRAIN, DATA_PROCESSED, FIGURES, MODELS, RANDOM_STATE
 from features import TARGET, nom
-from modelatge import NOM_GB, NOM_LR
+from modelatge import NOM_LR
 
 sns.set_theme(style="whitegrid")
 pd.set_option("display.width", 200)
@@ -40,7 +40,7 @@ llindar = meta["llindar"]
 print(f"Model: {meta['model']} | variables: {meta['variables']} | llindar {llindar:.3f} ({meta['criteri_llindar']})")
 
 # 1. Coeficients (només si el model escollit és lineal)
-clf = model.named_steps["clf"]
+clf = model.named_steps["clf"] if hasattr(model, "named_steps") else model
 if hasattr(clf, "coef_"):
     noms = model.named_steps["pre"].get_feature_names_out()
     noms = [n.replace("num__", "").replace("cat__comarca_", "Comarca: ")
@@ -87,21 +87,23 @@ plt.tight_layout()
 plt.savefig(FIGURES / "12_permutation_importance.png", dpi=150)
 plt.close()
 
-imps = {m: importancia(ajustats[m]).set_index("variable") for m in [NOM_LR, NOM_GB]}
+nom_best = meta["model"]
+comp_models = [NOM_LR, nom_best] if nom_best != NOM_LR else [NOM_LR]
+imps = {m: importancia(ajustats[m]).set_index("variable") for m in comp_models}
 comp = pd.DataFrame({m: imps[m]["mitjana"] for m in imps})
 comp["rang LR"] = comp[NOM_LR].rank(ascending=False).astype(int)
-comp["rang GB"] = comp[NOM_GB].rank(ascending=False).astype(int)
-comp = comp.sort_values(NOM_LR, ascending=False)
-rho = comp[NOM_LR].corr(comp[NOM_GB], method="spearman")
-print(f"\n=== Importàncies: regressió logística vs Gradient Boosting (correlació de rangs Spearman {rho:.2f}) ===")
+comp["rang millor"] = comp[nom_best].rank(ascending=False).astype(int)
+comp = comp.sort_values(nom_best, ascending=False)
+rho = comp[NOM_LR].corr(comp[nom_best], method="spearman")
+print(f"\n=== Importàncies: {NOM_LR} vs {nom_best} (correlació de rangs Spearman {rho:.2f}) ===")
 print(comp.round(4).to_string())
 
-fig, ax = plt.subplots(figsize=(10, 8))
+fig, ax = plt.subplots(figsize=(10, 9))
 yy = np.arange(len(comp))
 ax.barh(yy - 0.2, comp[NOM_LR], height=0.4, color="#4c72b0", label=NOM_LR,
         xerr=imps[NOM_LR].loc[comp.index, "std"], error_kw={"lw": 0.8})
-ax.barh(yy + 0.2, comp[NOM_GB], height=0.4, color="#dd8452", label=NOM_GB,
-        xerr=imps[NOM_GB].loc[comp.index, "std"], error_kw={"lw": 0.8})
+ax.barh(yy + 0.2, comp[nom_best], height=0.4, color="#dd8452", label=nom_best,
+        xerr=imps[nom_best].loc[comp.index, "std"], error_kw={"lw": 0.8})
 ax.set_yticks(yy)
 ax.set_yticklabels(comp.index, fontsize=8)
 ax.invert_yaxis()
