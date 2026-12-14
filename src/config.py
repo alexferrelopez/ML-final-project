@@ -54,8 +54,8 @@ LLINDAR_HA = 1.0
 # Variant més exigent (09_variant_10ha.py): incendis que necessiten un gran desplegament
 LLINDAR_HA_VARIANT = 10.0
 
-# Separació temporal: entrenem amb el passat i avaluem amb els últims anys
-ANY_FI_TRAIN = 2021  # train: 2011-2021, test: 2022-2024
+# Separació temporal: entrenem amb el passat i avaluem amb els últims 3 anys disponibles a l'EGIF (2020-2022)
+ANY_FI_TRAIN = 2019  # train: 2011-2019 (9 anys, LOYO CV), test: 2020-2022 (3 anys)
 
 # Criteri operatiu per triar el llindar de decisió (sempre amb les prediccions de validació
 # creuada del train): el llindar més alt que encara detecta com a mínim aquest recall.

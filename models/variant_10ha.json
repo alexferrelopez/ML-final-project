@@ -1,15 +1,15 @@
 {
   "llindar_ha": 10.0,
-  "millor_model": "Ensemble (LGBM+Cat+ET+RF)",
-  "positius_train": 129,
-  "positius_test": 43,
+  "millor_model": "CatBoost",
+  "positius_train": 115,
+  "positius_test": 35,
   "test": {
-    "ROC-AUC": 0.7814951773009758,
-    "PR-AUC": 0.13068244143428878,
-    "Recall": 0.5116279069767442,
-    "Precision": 0.08627450980392157,
-    "% alertes": 0.1502651738361815,
-    "Brier": 0.023630389788182746
+    "ROC-AUC": 0.792072996863416,
+    "PR-AUC": 0.15731478226519596,
+    "Recall": 0.4857142857142857,
+    "Precision": 0.07981220657276995,
+    "% alertes": 0.13849154746423928,
+    "Brier": 0.020955549632444573
   },
-  "pr_auc_test_model_1ha": 0.1418000601256677
+  "pr_auc_test_model_1ha": 0.12285237323239276
 }

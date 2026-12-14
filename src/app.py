@@ -148,6 +148,14 @@ with tab_pred:
                     "dia_any_sin": np.sin(2 * np.pi * doy / 365.25), "dia_any_cos": np.cos(2 * np.pi * doy / 365.25),
                     "cap_de_setmana": int(data.dayofweek >= 5),
                     "log_densitat": np.log10(mun["densitat_poblacio"] + 1),
+                    "lat_incendi": mun["lat"], "lon_incendi": mun["lon"],
+                    "hora_det": 14.0, "hora_sin": np.sin(2 * np.pi * 14.0 / 24.0),
+                    "hora_cos": np.cos(2 * np.pi * 14.0 / 24.0),
+                    "hores_fins_posta": max(0.0, 18.0 + 1.8 * np.sin(2 * np.pi * (doy - 80) / 365.25) - 14.0),
+                    "detectat_vigilancia": 0, "detectat_patrulla": 0, "detectat_112": 1,
+                    "dist_nucli_urba_km": 2.0,
+                    "dist_bombers_incendi_km": mun.get("dist_bombers_km", 5.0),
+                    "n_bombers_20km_incendi": mun.get("n_bombers_20km", 3),
                     "comarca": incendis.loc[incendis["codi_comarca"] == codi_comarca, "comarca"].mode().iat[0]
                     if (incendis["codi_comarca"] == codi_comarca).any() else comarca})
     X = pd.DataFrame([entrada])[FEATURES]

@@ -347,17 +347,57 @@ def afegir_anomalies_estacionals(meteo_e):
     return meteo_e.drop(columns=["mes", "_clim_tmax", "_clim_hrmin", "_clim_fwi"])
 
 
-def load_incendis():
-    f = pd.read_csv(DATA_RAW / "incendis_2011_2024.csv", dtype=str)
-    f.columns = ["data", "codi_comarca", "comarca", "codi_municipi", "municipi",
-                 "ha_arbrades", "ha_no_arbrades", "ha_no_forestal", "ha_forestal"]
-    f["data"] = pd.to_datetime(f["data"], dayfirst=True)
-    f["codi_comarca"] = f["codi_comarca"].astype(int)
-    for c in ["ha_arbrades", "ha_no_arbrades", "ha_no_forestal", "ha_forestal"]:
-        f[c] = pd.to_numeric(f[c].str.replace(",", "."), errors="coerce")
-    f["codi_provincia"] = f["codi_municipi"].str.zfill(6).str[:2].astype(int)
-    f["codi_municipi"] = f["codi_municipi"].astype(int)
-    return f
+def load_incendis_egif(mun):
+    """Carrega els incendis de Catalunya 2011-2022 directament de l'EGIF (fila a fila),
+    obtenint coordenades exactes d'ignició, hora exacta de detecció i tipus de detector.
+    Totes les variables d'entrada extretes són estrictament conegudes en el moment de l'avís."""
+    path = DATA_RAW / "egif_pif_1968_2023.csv.gz"
+    cols = ["idpif", "anio", "idprovincia", "idmunicipio", "latitud", "longitud", "deteccion",
+            "primeranotificaciondesde112", "iddetectadopor", "puntosinicioincendio",
+            "superficiearboladatotal", "superficienoarboladatotal",
+            "superficienoarboladaagricola", "superficienoarboladaotras"]
+    egif = pd.read_csv(path, sep=";", usecols=cols, dtype=str, low_memory=False)
+    egif = egif[egif["idprovincia"].isin(["8", "17", "25", "43"])].copy()
+    egif["anio"] = pd.to_numeric(egif["anio"], errors="coerce")
+    egif = egif[(egif["anio"] >= 2011) & (egif["anio"] <= 2022)].copy()
+
+    codi5 = egif["idprovincia"].str.zfill(2) + egif["idmunicipio"].str.zfill(3)
+    mun_map = mun.dropna(subset=["codi_5"]).copy()
+    mun_map["codi_5"] = mun_map["codi_5"].str.zfill(5)
+    mun_lookup = mun_map.drop_duplicates("codi_5")[["codi_5", "codi_municipi", "municipi", "codi_comarca", "comarca"]]
+    egif["codi_5"] = codi5
+    f = egif.merge(mun_lookup, on="codi_5", how="inner")
+
+    det = pd.to_datetime(f["deteccion"], errors="coerce")
+    f["data"] = det.dt.normalize()
+    f["hora_det"] = det.dt.hour + det.dt.minute / 60.0
+    f["hora_sin"] = np.sin(2 * np.pi * f["hora_det"] / 24.0)
+    f["hora_cos"] = np.cos(2 * np.pi * f["hora_det"] / 24.0)
+    doy = det.dt.day_of_year
+    # Hora aproximada de posta de sol a Catalunya (~41.5° N) -> hores de llum/calor restants
+    posta_sol = 18.0 + 1.8 * np.sin(2 * np.pi * (doy - 80) / 365.25)
+    f["hores_fins_posta"] = np.clip(posta_sol - f["hora_det"], 0.0, 14.0)
+
+    f["detectat_112"] = (f["primeranotificaciondesde112"].str.lower() == "true").astype(int)
+    f["detectat_vigilancia"] = (f["iddetectadopor"] == "2").astype(int)
+    f["detectat_patrulla"] = f["iddetectadopor"].isin(["1", "3", "6"]).astype(int)
+    f["n_punts_inici"] = pd.to_numeric(f["puntosinicioincendio"], errors="coerce").fillna(1.0).clip(1.0, 5.0)
+
+    f["lat_incendi"] = pd.to_numeric(f["latitud"], errors="coerce")
+    f["lon_incendi"] = pd.to_numeric(f["longitud"], errors="coerce")
+    f["ha_arbrades"] = pd.to_numeric(f["superficiearboladatotal"], errors="coerce").fillna(0.0)
+    f["ha_no_arbrades"] = pd.to_numeric(f["superficienoarboladatotal"], errors="coerce").fillna(0.0)
+    ha_agr = pd.to_numeric(f["superficienoarboladaagricola"], errors="coerce").fillna(0.0)
+    ha_otr = pd.to_numeric(f["superficienoarboladaotras"], errors="coerce").fillna(0.0)
+    f["ha_no_forestal"] = ha_agr + ha_otr
+    f["ha_forestal"] = f["ha_arbrades"] + f["ha_no_arbrades"]
+    f["codi_provincia"] = f["idprovincia"].astype(int)
+
+    keep = ["data", "codi_comarca", "comarca", "codi_municipi", "municipi", "codi_provincia",
+            "ha_arbrades", "ha_no_arbrades", "ha_no_forestal", "ha_forestal",
+            "lat_incendi", "lon_incendi", "hora_det", "hora_sin", "hora_cos", "hores_fins_posta",
+            "detectat_112", "detectat_vigilancia", "detectat_patrulla", "n_punts_inici"]
+    return f[keep].dropna(subset=["data", "lat_incendi", "lon_incendi"]).reset_index(drop=True)
 
 
 def afegir_activitat_recent(f):
@@ -408,13 +448,36 @@ def calcular_vpd(temp_c, hr_pct):
     return np.maximum(es * (1.0 - np.clip(hr_pct, 0, 100) / 100.0), 0.0)
 
 
-def afegir_estacio_propera(f, candidates, meteo_est):
-    """Per a cada incendi, assigna l'estació més propera (3D) amb T/HR reals i l'estació més
-    propera amb VENT real, aplica ajust altitudinal de temperatura i recalcula ISI/FWI."""
+def estacions_candidates_incendis(f, est):
+    """Per a cada incendi (coordenades exactes d'ignició), estacions XEMA a menys de DIST_MAX_ESTACIO_KM."""
+    d = distancies_km(f["lat_incendi"], f["lon_incendi"], est["lat"], est["lon"])
+    alt_m = f["altitud_municipi"].to_numpy()[:, None]
+    alt_e = est["altitud"].to_numpy()[None, :]
+    alt_diff = np.nan_to_num(alt_m - alt_e, nan=0.0)
+    d_eff = np.sqrt(d ** 2 + (np.abs(alt_diff) / 100.0) ** 2)
+
+    rows = []
+    est_codes = est["codi_estacio"].to_numpy()
+    est_alts = est["altitud"].to_numpy()
+    ids = f["id_incendi"].to_numpy()
+    for i in range(len(f)):
+        valid = np.where(d[i] <= DIST_MAX_ESTACIO_KM)[0]
+        if len(valid) == 0:
+            valid = np.array([int(np.argmin(d[i]))])
+        ordre = valid[np.argsort(d_eff[i, valid])][:8]
+        for j in ordre:
+            rows.append((ids[i], est_codes[j], d[i, j], d_eff[i, j], est_alts[j]))
+    return pd.DataFrame(rows, columns=["id_incendi", "codi_estacio", "dist_estacio_km",
+                                       "dist_eff_km", "altitud_estacio"])
+
+
+def afegir_estacio_propera(f, cand_inc, meteo_est):
+    """Per a cada incendi, assigna l'estació més propera (3D, coordenades exactes d'ignició)
+    amb T/HR reals i l'estació més propera amb VENT real, i recalcula ISI/FWI."""
     vars_all = VARS_ESTACIO + ["temp_max_anom", "hr_min_anom", "fwi_anom"]
     cols = ["codi_estacio", "data", "dada_real", "dada_vent"] + vars_all
-    parelles = (f[["id_incendi", "codi_municipi", "data"]]
-                .merge(candidates, on="codi_municipi", how="inner")
+    parelles = (f[["id_incendi", "data"]]
+                .merge(cand_inc, on="id_incendi", how="inner")
                 .merge(meteo_est[cols], on=["codi_estacio", "data"], how="inner"))
 
     # 1. Millor estació per T/HR/pluja/FWI (ordenada per distància efectiva 3D)
@@ -475,17 +538,14 @@ def main():
     print(f"Meteo per estació i dia: {len(meteo_e):,} files ({meteo_e['dada_real'].mean():.0%} T/HR reals, "
           f"{meteo_e['dada_vent'].mean():.0%} vent real)")
 
-    f = load_incendis()
+    f = load_incendis_egif(mun)
     n0 = len(f)
     f = f.dropna(subset=["ha_forestal"]).reset_index(drop=True)
-    print(f"Incendis: {n0} files, {n0 - len(f)} eliminades per no tenir hectàrees (no es pot saber l'objectiu)")
+    print(f"Incendis EGIF (2011-2022): {n0} files, {n0 - len(f)} eliminades per no tenir hectàrees")
     f["id_incendi"] = np.arange(len(f))
 
     f = afegir_activitat_recent(f)
     df = f.merge(meteo.drop(columns=["codi_provincia"]), on=["codi_comarca", "data"], how="left")
-
-    candidates = estacions_candidates(mun, est)
-    df = afegir_estacio_propera(df, candidates, meteo_e)
 
     mun_cols = ["codi_municipi", "lat", "lon", "altitud_municipi", "densitat_poblacio",
                 "log_densitat", "log_superficie", "es_muntanya", "es_costa",
@@ -493,6 +553,25 @@ def main():
     egif_cols = [c for c in ["egif_temps_resposta_med", "egif_pct_112", "egif_pct_bosc_arbrat",
                              "egif_pct_espai_protegit", "egif_log_incendis_hist"] if c in mun.columns]
     df = df.merge(mun[mun_cols + egif_cols], on="codi_municipi", how="left")
+
+    # Distància exacta de la ignició al nucli urbà (cap de municipi) i als Parcs de Bombers
+    d_nucli = distancies_km(df["lat_incendi"], df["lon_incendi"], df["lat"], df["lon"])
+    df["dist_nucli_urba_km"] = np.diag(d_nucli)
+    parcs_path = DATA_RAW / "parcs_bombers.csv"
+    if parcs_path.exists():
+        parcs = pd.read_csv(parcs_path, dtype=str)
+        parcs["latitud"] = pd.to_numeric(parcs["latitud"], errors="coerce")
+        parcs["longitud"] = pd.to_numeric(parcs["longitud"], errors="coerce")
+        parcs = parcs.dropna(subset=["latitud", "longitud"])
+        d_bom_inc = distancies_km(df["lat_incendi"], df["lon_incendi"], parcs["latitud"], parcs["longitud"])
+        df["dist_bombers_incendi_km"] = d_bom_inc.min(axis=1)
+        df["n_bombers_20km_incendi"] = (d_bom_inc <= 20.0).sum(axis=1)
+        print(f"Distància mediana ignició -> Parc de Bombers: {df['dist_bombers_incendi_km'].median():.1f} km | "
+              f"ignició -> nucli urbà: {df['dist_nucli_urba_km'].median():.1f} km")
+
+    candidates = estacions_candidates(mun, est)
+    cand_inc = estacions_candidates_incendis(df, est)
+    df = afegir_estacio_propera(df, cand_inc, meteo_e)
 
     # Ajust de temperatura per diferència d'altitud entre el municipi i l'estació (-6.5 °C / km)
     alt_diff = np.clip((df["altitud_municipi"] - df["altitud_estacio"]).fillna(0.0), -1500.0, 1500.0)

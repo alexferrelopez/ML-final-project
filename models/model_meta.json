@@ -1,9 +1,9 @@
 {
-  "model": "CatBoost",
-  "llindar": 0.13429946683010313,
-  "llindar_youden": 0.1019851688105505,
+  "model": "Ensemble (LGBM+Cat+ET+RF)",
+  "llindar": 0.144374445996806,
+  "llindar_youden": 0.11284928622237221,
   "criteri_llindar": "Recall >= 60%",
-  "variables": "F. E depurat + radiació, vent dir. i Tmin/HRmax | sense comarca",
+  "variables": "I. v4: F + avís EGIF (hora, coord., detector, Bombers) | sense comarca",
   "features": [
     "temp_max_est",
     "hr_min_est",
@@ -27,8 +27,18 @@
     "cap_de_setmana",
     "altitud_municipi",
     "log_densitat",
-    "lat",
-    "lon"
+    "hora_det",
+    "hora_sin",
+    "hora_cos",
+    "hores_fins_posta",
+    "detectat_vigilancia",
+    "detectat_patrulla",
+    "detectat_112",
+    "dist_nucli_urba_km",
+    "dist_bombers_incendi_km",
+    "n_bombers_20km_incendi",
+    "lat_incendi",
+    "lon_incendi"
   ],
   "numeriques": [
     "temp_max_est",
@@ -53,48 +63,58 @@
     "cap_de_setmana",
     "altitud_municipi",
     "log_densitat",
-    "lat",
-    "lon"
+    "hora_det",
+    "hora_sin",
+    "hora_cos",
+    "hores_fins_posta",
+    "detectat_vigilancia",
+    "detectat_patrulla",
+    "detectat_112",
+    "dist_nucli_urba_km",
+    "dist_bombers_incendi_km",
+    "n_bombers_20km_incendi",
+    "lat_incendi",
+    "lon_incendi"
   ],
   "categoriques": [],
-  "train_anys": "2011-2021",
-  "test_anys": "2022-2024",
-  "proporcio_grans": 0.10947647448641484,
+  "train_anys": "2011-2019",
+  "test_anys": "2020-2022",
+  "proporcio_grans": 0.11301264261486278,
   "test": {
-    "ROC-AUC": 0.768456663240836,
-    "PR-AUC": 0.27058644284421557,
-    "Recall": 0.6488095238095238,
-    "Precision": 0.22614107883817428,
-    "F1": 0.3353846153846154,
-    "% alertes": 0.2840306423099587,
-    "Brier": 0.08085219023379835
+    "ROC-AUC": 0.7567964039621016,
+    "PR-AUC": 0.2593788377346821,
+    "Recall": 0.5555555555555556,
+    "Precision": 0.22784810126582278,
+    "F1": 0.3231597845601436,
+    "% alertes": 0.25682704811443435,
+    "Brier": 0.08652103862735239
   },
   "calibracio": {
     "metode": "sigmoid",
-    "llindar": 0.11102329931458559,
+    "llindar": 0.11590287654186959,
     "brier_oof": {
-      "Sense calibrar": 0.09074105933297545,
-      "sigmoid": 0.09181155604192873,
-      "isotonic": 0.09121581290813387
+      "Sense calibrar": 0.09055690448811952,
+      "sigmoid": 0.09104340456976251,
+      "isotonic": 0.09158794116925192
     },
     "cv_train": {
-      "ROC-AUC": 0.7502368946594749,
-      "PR-AUC": 0.2849863834907531,
-      "Recall": 0.5972644376899696,
-      "Precision": 0.23603603603603604,
-      "F1": 0.33835557468790356,
-      "% alertes": 0.2847127222982216,
-      "Brier": 0.09181155604192873
+      "ROC-AUC": 0.7679607660966196,
+      "PR-AUC": 0.3190396957118523,
+      "Recall": 0.6042031523642732,
+      "Precision": 0.25145772594752186,
+      "F1": 0.35512094698919194,
+      "% alertes": 0.2772837510105093,
+      "Brier": 0.09104340456976251
     },
     "test": {
-      "ROC-AUC": 0.768456663240836,
-      "PR-AUC": 0.27058644284421557,
-      "Recall": 0.6488095238095238,
-      "Precision": 0.22614107883817428,
-      "F1": 0.3353846153846154,
-      "% alertes": 0.2840306423099587,
-      "Brier": 0.08231574457305273
+      "ROC-AUC": 0.7567964039621016,
+      "PR-AUC": 0.2593788377346821,
+      "Recall": 0.5555555555555556,
+      "Precision": 0.22784810126582278,
+      "F1": 0.3231597845601436,
+      "% alertes": 0.25682704811443435,
+      "Brier": 0.08895598042590254
     },
-    "test_sense_calibrar_brier": 0.08085219023379835
+    "test_sense_calibrar_brier": 0.08652103862735239
   }
 }

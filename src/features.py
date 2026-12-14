@@ -51,21 +51,31 @@ METEO_EXTRA_EST = [
 ]
 BOMBERS = ["dist_bombers_km", "n_bombers_20km"]
 EGIF_PRIORS = ["egif_temps_resposta_med", "egif_pct_112", "egif_pct_bosc_arbrat"]
+# Variables conegudes en el moment exacte de l'avís (EGIF fila a fila, zero leakage):
+AVIS_EGIF = [
+    "hora_det", "hora_sin", "hora_cos", "hores_fins_posta",
+    "detectat_vigilancia", "detectat_patrulla", "detectat_112",
+    "dist_nucli_urba_km", "dist_bombers_incendi_km", "n_bombers_20km_incendi",
+    "lat_incendi", "lon_incendi",
+]
+MUNICIPI_SENSE_COORDS = ["altitud_municipi", "log_densitat"]
 
 
 # Conjunts candidats (variables numèriques). Cada un es prova amb i sense la comarca.
 CONJUNTS = {
     "A. Meteo comarcal (v1)": METEO + CALENDARI + ACTIVITAT,
-    "C. Meteo + FWI estació propera": est(METEO + FWI) + ["dist_estacio_km"] + CALENDARI + ACTIVITAT,
-    "E. C + municipi (v2)": est(METEO + FWI) + ["dist_estacio_km"] + CALENDARI + ACTIVITAT + MUNICIPI,
-    "F. E depurat + radiació, vent dir. i Tmin/HRmax": (
+    "E. Estació + FWI + municipi (v2)": est(METEO + FWI) + ["dist_estacio_km"] + CALENDARI + ACTIVITAT + MUNICIPI,
+    "F. v3 depurat (radiació, vent dir., Tmin/HRmax)": (
         METEO_DEPURAT_EST + METEO_EXTRA_EST + CALENDARI + MUNICIPI
     ),
     "G. F + parcs de Bombers": (
         METEO_DEPURAT_EST + METEO_EXTRA_EST + CALENDARI + MUNICIPI + BOMBERS
     ),
-    "H. G + priors històrics EGIF (v3 depurat)": (
-        METEO_DEPURAT_EST + METEO_EXTRA_EST + CALENDARI + MUNICIPI + BOMBERS + EGIF_PRIORS
+    "I. v4: F + avís EGIF (hora, coord., detector, Bombers)": (
+        METEO_DEPURAT_EST + METEO_EXTRA_EST + CALENDARI + MUNICIPI_SENSE_COORDS + AVIS_EGIF
+    ),
+    "J. v4: I + priors històrics EGIF (1995-2010)": (
+        METEO_DEPURAT_EST + METEO_EXTRA_EST + CALENDARI + MUNICIPI_SENSE_COORDS + AVIS_EGIF + EGIF_PRIORS
     ),
 }
 
@@ -124,6 +134,18 @@ NOMS_LLEGIBLES = {
     "egif_log_incendis_hist": "Activitat històrica d'incendis (log, EGIF)",
     "lat": "Latitud",
     "lon": "Longitud",
+    "lat_incendi": "Latitud exacta d'ignició",
+    "lon_incendi": "Longitud exacta d'ignició",
+    "hora_det": "Hora de detecció",
+    "hora_sin": "Hora de detecció (sin)",
+    "hora_cos": "Hora de detecció (cos)",
+    "hores_fins_posta": "Hores de llum fins a la posta de sol",
+    "detectat_vigilancia": "Detectat per punt de vigilància",
+    "detectat_patrulla": "Detectat per patrulla / agents / bombers",
+    "detectat_112": "Primer avís pel 112",
+    "dist_nucli_urba_km": "Distància ignició al nucli urbà (km)",
+    "dist_bombers_incendi_km": "Distància ignició al Parc de Bombers (km)",
+    "n_bombers_20km_incendi": "Parcs de Bombers a < 20 km de la ignició",
     "dist_estacio_km": "Distància a l'estació (km)",
     "comarca": "Comarca",
 }

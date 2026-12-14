@@ -150,9 +150,44 @@ data/raw, data/processed, figures/, models/
   - Nous models: **Regressió logística amb Splines**, **Extra Trees**, **LightGBM**, **CatBoost** i un **Ensemble soft** (LGBM + CatBoost + Extra Trees + Random Forest).
   - **Arbres sense `class_weight="balanced"`**: millora la PR-AUC i la ROC-AUC a la CV i fa que els models ja surtin calibrats de sèrie (Brier de **0,091** a la CV i **0,080–0,081** al test sense necessitar calibració posterior).
 
+### Millores de la versió 4 (branca `v4-egif-row-level`)
+
+- **Unió fila a fila amb l'EGIF (2011–2022, 6.486 incendis; train 2011–2019, test 2020–2022):**
+  - Incorpora informació estrictament coneguda en el **moment exacte de l'avís** (zero leakage):
+    - **Hora exacta de detecció** (`hora_det`, `hora_sin`, `hora_cos`) i **hores de llum fins a la posta de sol** (`hores_fins_posta`).
+    - **Coordenades exactes d'ignició** (`lat_incendi`, `lon_incendi`) en lloc del centre del municipi.
+    - **Distància exacta de la ignició al nucli urbà** (`dist_nucli_urba_km`) i al **Parc de Bombers més proper** (`dist_bombers_incendi_km`, `n_bombers_20km_incendi`).
+    - **Font de detecció** (`detectat_vigilancia`, `detectat_patrulla`, `detectat_112`).
+    - **Emparellament XEMA a les coordenades exactes d'ignició** (amb normalització del vent a 10 m, 100 % vent local real i ajust tèrmic per altitud).
+
 ## Resultats
 
-### Evolució v1 -> v2 -> v3
+### Comparació directa sobre el mateix split (2011–2019 train LOYO CV / 2020–2022 test, `04_seleccio_variables.py`)
+
+| Conjunt (sense comarca) | Columnes | CV PR-AUC (Spline-LR) | CV PR-AUC (LightGBM) | Test PR-AUC (Spline-LR) | Test PR-AUC (LightGBM) |
+|---|---|---|---|---|---|
+| A. Meteo comarcal (v1) | 14 | 0,227 | 0,237 | 0,213 | 0,196 |
+| E. Estació + FWI + municipi (v2) | 24 | 0,268 | 0,294 | 0,219 | 0,240 |
+| F. v3 depurat (radiació, vent dir., Tmin/HRmax) | 24 | 0,275 | 0,294 | 0,213 | 0,244 |
+| **I. v4: F + avís EGIF (escollit, 1 EE)** | **34** | **0,293** | **0,321** | **0,250** | **0,276** |
+
+### Models v4 sobre el conjunt I (train 2011–2019 LOYO CV, test 2020–2022, llindar recall ≥ 60 %)
+
+| Model | CV PR-AUC | CV ROC-AUC | Test PR-AUC | Test ROC-AUC | Test Recall | Test Precisió | % alertes | Test Brier |
+|---|---|---|---|---|---|---|---|---|
+| Baseline Dummy | 0,102 | 0,449 | 0,105 | 0,500 | 0 % | 0 % | 0 % | 0,094 |
+| Baseline regla del 30 | 0,154 | 0,614 | 0,144 | 0,612 | 84,6 % | 11,5 % | 77,2 % | 0,281 |
+| Regressió logística (Splines) | 0,281 | 0,745 | 0,250 | 0,757 | 60,5 % | 22,4 % | 28,5 % | 0,087 |
+| Random Forest | 0,300 | 0,757 | 0,246 | 0,735 | 58,0 % | 22,1 % | 27,6 % | 0,088 |
+| Extra Trees | 0,314 | 0,761 | 0,251 | 0,744 | 53,1 % | 21,2 % | 26,4 % | 0,087 |
+| CatBoost | 0,315 | 0,761 | 0,247 | 0,753 | 57,4 % | 22,1 % | 27,4 % | 0,088 |
+| **LightGBM** | 0,309 | 0,767 | **0,277** | **0,770** | 56,2 % | **24,1 %** | **24,6 %** | **0,086** |
+| **Ensemble (escollit per CV)** | **0,320** | **0,768** | 0,259 | 0,757 | 55,6 % | 22,8 % | 25,7 % | 0,087 |
+
+- **Variant ≥ 10 ha (v4):** `CatBoost` arriba a **0,196 CV PR-AUC / 0,850 CV ROC-AUC** i **0,157 Test PR-AUC / 0,792 Test ROC-AUC**, superant el model d'1 ha reutilitzat (0,123).
+- Les **7 variables més importants al test** (`07_interpret.py`) són totes noves variables d'avís de la v4 (coordenades exactes, distància al nucli urbà, hora de detecció, hores fins a la posta de sol i distància al Parc de Bombers).
+
+### Evolució v1 -> v2 -> v3 (dataset 2011–2024, branca `v3-xema-bombers`)
 
 | | v1: LR, meteo comarcal + comarca, Youden | v2: GB (balanced), estació + FWI + municipi, recall ≥ 60 % | v3: CatBoost (unweighted), conjunt F depurat (24 cols), LOYO CV, recall ≥ 60 % | v3: Ensemble (LGBM+Cat+ET+RF) |
 |---|---|---|---|---|

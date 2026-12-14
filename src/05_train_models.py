@@ -227,7 +227,8 @@ test_millor = fila(millor, "Test")
 meta = {"model": millor, "llindar": llindar_millor, "llindar_youden": llindar_youden_millor,
         "criteri_llindar": CRITERI, "variables": VARS["variant"], "features": FEATURES,
         "numeriques": VARS["numeriques"], "categoriques": VARS["categoriques"],
-        "train_anys": f"2011-{ANY_FI_TRAIN}", "test_anys": f"{ANY_FI_TRAIN + 1}-2024",
+        "train_anys": f"{train['any'].min()}-{train['any'].max()}",
+        "test_anys": f"{test['any'].min()}-{test['any'].max()}",
         "proporcio_grans": float(df[TARGET].mean()),
         "test": {k: float(test_millor[k]) for k in ["ROC-AUC", "PR-AUC", "Recall", "Precision", "F1",
                                                     "% alertes", "Brier"]}}
