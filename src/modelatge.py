@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 from sklearn.base import clone
 from sklearn.dummy import DummyClassifier
-from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier, VotingClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (accuracy_score, average_precision_score, brier_score_loss, f1_score,
                              precision_recall_curve, precision_score, recall_score, roc_auc_score,
@@ -34,6 +34,7 @@ NOM_LR = "Regressió logística"
 NOM_ARBRE = "Arbre de decisió"
 NOM_RF = "Random Forest"
 NOM_GB = "Gradient Boosting"
+NOM_ENS = "Ensemble (GB + RF)"
 NOM_DUMMY = "Baseline: Dummy (proporció)"
 NOM_REGLA = "Baseline: regla del 30"
 
@@ -69,6 +70,23 @@ def crea_models(numeriques, categoriques):
                       ("clf", HistGradientBoostingClassifier(class_weight="balanced", max_iter=300,
                                                              random_state=RANDOM_STATE))]),
             {"clf__learning_rate": [0.02, 0.05, 0.1], "clf__max_depth": [2, 3, 4]},
+        ),
+        NOM_ENS: (
+            Pipeline([("pre", pre(False)),
+                      ("clf", VotingClassifier(
+                          estimators=[
+                              ("gb", HistGradientBoostingClassifier(
+                                  class_weight="balanced", learning_rate=0.02, max_depth=2,
+                                  max_iter=300, random_state=RANDOM_STATE)),
+                              ("rf", RandomForestClassifier(
+                                  n_estimators=500, class_weight="balanced_subsample",
+                                  min_samples_leaf=15, max_features="sqrt",
+                                  n_jobs=-1, random_state=RANDOM_STATE)),
+                          ],
+                          voting="soft",
+                          weights=[0.6, 0.4],
+                      ))]),
+            None,
         ),
     }
 

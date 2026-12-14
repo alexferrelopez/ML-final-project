@@ -140,24 +140,24 @@ data/raw, data/processed, figures/, models/
 
 ### Abans i després
 
-| | v1: regressió logística, meteo comarcal + comarca, llindar Youden | v2: Gradient Boosting, estació + FWI + municipi (sense comarca), llindar recall ≥ 60 % | v2 calibrat (sigmoid) |
+| | v1: regressió logística, meteo comarcal + comarca, llindar Youden | v2: Ensemble (GB + RF), estació + FWI + municipi (sense comarca), llindar recall ≥ 60 % | v2 calibrat (sigmoid) |
 |---|---|---|---|
-| **Test** PR-AUC | 0,282 | 0,284 | 0,284 |
-| **Test** ROC-AUC | 0,753 | 0,770 | 0,770 |
-| **Test** Recall | 74,4 % | 65,5 % | 65,5 % |
-| **Test** Precisió | 17,5 % | **23,1 %** | **23,1 %** |
-| **Test** % alertes | 42,1 % | **28,0 %** | **28,0 %** |
-| **Test** Brier | 0,205 | 0,199 | **0,080** |
-| **CV train** PR-AUC | 0,254 | 0,272 | 0,270 |
-| **CV train** ROC-AUC | 0,729 | 0,738 | 0,738 |
-| **CV train** Recall | 73,3 % | 60,0 % | 61,1 % |
-| **CV train** Precisió | 19,5 % | 23,5 % | 23,3 % |
-| **CV train** % alertes | 42,2 % | 28,7 % | 29,5 % |
-| **CV train** Brier | 0,209 | 0,198 | 0,092 |
+| **Test** PR-AUC | 0,282 | **0,296** | **0,296** |
+| **Test** ROC-AUC | 0,753 | **0,773** | **0,773** |
+| **Test** Recall | 74,4 % | 63,1 % | 63,1 % |
+| **Test** Precisió | 17,5 % | **23,0 %** | **23,0 %** |
+| **Test** % alertes | 42,1 % | **27,1 %** | **27,1 %** |
+| **Test** Brier | 0,205 | 0,167 | **0,080** |
+| **CV train** PR-AUC | 0,254 | 0,273 | 0,271 |
+| **CV train** ROC-AUC | 0,729 | 0,743 | 0,743 |
+| **CV train** Recall | 73,3 % | 60,0 % | 60,9 % |
+| **CV train** Precisió | 19,5 % | 23,9 % | 23,9 % |
+| **CV train** % alertes | 42,2 % | 28,2 % | 28,7 % |
+| **CV train** Brier | 0,209 | 0,169 | 0,091 |
 
 - La CV del model calibrat és una validació creuada niuada.
 - Com a referència, el Dummy té un Brier de 0,089 al test.
-- El llindar calibrat (14,8 % de probabilitat) és el llindar operatiu passat per la funció de
+- El llindar calibrat (15,0 % de probabilitat) és el llindar operatiu passat per la funció de
   calibració. Per això el model calibrat fa exactament les mateixes alertes que el model sense
   calibrar.
 
@@ -181,7 +181,8 @@ Conclusions:
 | Regressió logística | 0,247 | 0,75 | 0,261 | 67 % | 21 % | 31 % | 0,220 |
 | Arbre de decisió | 0,216 | 0,74 | 0,223 | 58 % | 22 % | 26 % | 0,203 |
 | Random Forest | 0,264 | 0,77 | 0,289 | 64 % | 23 % | 27 % | 0,116 |
-| **Gradient Boosting (escollit)** | **0,272** | **0,77** | **0,284** | **65 %** | **23 %** | **28 %** | 0,199 (calibrat: **0,080**) |
+| Gradient Boosting | 0,273 | 0,77 | 0,285 | 65 % | 23 % | 28 % | 0,198 |
+| **Ensemble (GB + RF) (escollit)** | **0,273** | **0,77** | **0,296** | **63 %** | **23 %** | **27 %** | 0,167 (calibrat: **0,080**) |
 
 La regla del 30 només té 4 nivells de puntuació. Per arribar al 60 % de recall ha d'avisar quan
 es compleix 1 sola condició, i això dispara les alertes fins al 77 %.
@@ -191,12 +192,15 @@ claudàtors:
 
 | A vs B | Diferència | IC95 | % rèpliques A > B |
 |---|---|---|---|
-| Regressió logística vs Gradient Boosting | −0,023 | [−0,065, 0,014] | 12 % |
+| Ensemble (GB + RF) vs Gradient Boosting | +0,011 | [−0,006, 0,034] | 89 % |
+| Ensemble (GB + RF) vs Random Forest | +0,007 | [−0,015, 0,029] | 73 % |
+| Ensemble (GB + RF) vs regla del 30 | +0,159 | [0,118, 0,223] | 100 % |
+| Regressió logística vs Gradient Boosting | −0,024 | [−0,066, 0,013] | 11 % |
 | Regressió logística vs Random Forest | −0,028 | [−0,076, 0,011] | 10 % |
 | Regressió logística vs arbre de decisió | +0,038 | [−0,004, 0,079] | 97 % |
-| Gradient Boosting vs Random Forest | −0,005 | [−0,039, 0,024] | 35 % |
+| Gradient Boosting vs Random Forest | −0,004 | [−0,039, 0,025] | 38 % |
 | Regressió logística vs regla del 30 | +0,124 | [0,077, 0,180] | 100 % |
-| Gradient Boosting vs regla del 30 | +0,147 | [0,104, 0,206] | 100 % |
+| Gradient Boosting vs regla del 30 | +0,148 | [0,105, 0,206] | 100 % |
 
 - **Tots els models superen clarament la regla del 30.**
 - Entre la regressió logística, el Random Forest i el Gradient Boosting la diferència en PR-AUC

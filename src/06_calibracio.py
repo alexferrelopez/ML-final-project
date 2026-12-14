@@ -82,17 +82,17 @@ p_test_raw = model.predict_proba(X_test)[:, 1]
 p_test_cal = model_cal.predict_proba(X_test)[:, 1]
 
 
-def llindar_calibrat(model_cal, llindar):
+def llindar_calibrat(model_raw, model_cal, X_ref, llindar):
     """Passa el llindar de la puntuació original (triat a 05 amb el criteri operatiu) a l'escala
-    calibrada. La calibració és monòtona, així que el model calibrat fa EXACTAMENT les mateixes
-    alertes que l'original: només canvia com s'expressa el risc (probabilitat real)."""
-    cc = model_cal.calibrated_classifiers_[0]
-    # El calibrador rep la sortida de decision_function si el model en té (logit de la probabilitat)
-    z = np.log(llindar / (1 - llindar)) if hasattr(cc.estimator, "decision_function") else llindar
-    return float(cc.calibrators[0].predict(np.array([z]))[0])
+    calibrada interpolant sobre les prediccions del train (sense tocar el test). La calibració
+    és monòtona, així que el model calibrat fa EXACTAMENT les mateixes alertes que l'original."""
+    p_raw_ref = model_raw.predict_proba(X_ref)[:, 1]
+    p_cal_ref = model_cal.predict_proba(X_ref)[:, 1]
+    ordre = np.argsort(p_raw_ref)
+    return float(np.interp(llindar, p_raw_ref[ordre], p_cal_ref[ordre]))
 
 
-llindar_cal = llindar_calibrat(model_cal, meta["llindar"])
+llindar_cal = llindar_calibrat(model, model_cal, X_train, meta["llindar"])
 coincidencia = ((p_test_cal >= llindar_cal) == (p_test_raw >= meta["llindar"])).mean()
 print(f"Llindar original {meta['llindar']:.3f} ({meta['criteri_llindar']}) -> llindar calibrat {llindar_cal:.3f}")
 print(f"Alertes idèntiques entre el model original i el calibrat al test: {coincidencia:.1%}")

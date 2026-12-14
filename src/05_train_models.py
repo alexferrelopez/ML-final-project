@@ -36,7 +36,7 @@ from sklearn.model_selection import StratifiedKFold, cross_val_predict
 
 from config import ANY_FI_TRAIN, DATA_PROCESSED, FIGURES, MODELS, RANDOM_STATE, RECALL_MINIM
 from features import TARGET, variables_escollides
-from modelatge import (NOM_ARBRE, NOM_GB, NOM_LR, NOM_REGLA, NOM_RF, ajusta_i_avalua,
+from modelatge import (NOM_ARBRE, NOM_ENS, NOM_GB, NOM_LR, NOM_REGLA, NOM_RF, ajusta_i_avalua,
                        bootstrap_aparellat, crea_models, taula_llindars)
 
 warnings.filterwarnings("ignore", category=UserWarning)
@@ -134,12 +134,13 @@ yt = y_test.to_numpy()
 rng = np.random.default_rng(RANDOM_STATE)
 mostres = [idx for idx in (rng.integers(0, len(yt), len(yt)) for _ in range(1000)) if yt[idx].sum() > 0]
 print("\n=== Interval de confiança del 95 % de la PR-AUC al test (bootstrap, 1000 mostres) ===")
-for m in [NOM_LR, NOM_GB, NOM_RF, NOM_ARBRE, NOM_REGLA]:
+for m in [NOM_LR, NOM_GB, NOM_RF, NOM_ENS, NOM_ARBRE, NOM_REGLA]:
     v = [average_precision_score(yt[i], prob_test[m][i]) for i in mostres]
     print(f"{m:28s} {average_precision_score(yt, prob_test[m]):.3f}  "
           f"[{np.percentile(v, 2.5):.3f} - {np.percentile(v, 97.5):.3f}]")
 
-parelles = [(NOM_LR, NOM_GB), (NOM_LR, NOM_RF), (NOM_LR, NOM_ARBRE), (NOM_LR, NOM_REGLA),
+parelles = [(NOM_ENS, NOM_GB), (NOM_ENS, NOM_RF), (NOM_ENS, NOM_REGLA),
+            (NOM_LR, NOM_GB), (NOM_LR, NOM_RF), (NOM_LR, NOM_ARBRE), (NOM_LR, NOM_REGLA),
             (NOM_GB, NOM_RF), (NOM_GB, NOM_REGLA)]
 boot = bootstrap_aparellat(yt, prob_test, parelles)
 boot.to_csv(MODELS / "bootstrap_aparellat.csv", index=False)
