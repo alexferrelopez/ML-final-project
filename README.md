@@ -187,20 +187,30 @@ data/raw, data/processed, figures/, models/
 - **Variant ≥ 10 ha (v4):** `CatBoost` arriba a **0,196 CV PR-AUC / 0,850 CV ROC-AUC** i **0,157 Test PR-AUC / 0,792 Test ROC-AUC**, superant el model d'1 ha reutilitzat (0,123).
 - Les **7 variables més importants al test** (`07_interpret.py`) són totes noves variables d'avís de la v4 (coordenades exactes, distància al nucli urbà, hora de detecció, hores fins a la posta de sol i distància al Parc de Bombers).
 
-### Evolució v1 -> v2 -> v3 (dataset 2011–2024, branca `v3-xema-bombers`)
+### Evolució completa v1 -> v2 -> v3 -> v4
 
-| | v1: LR, meteo comarcal + comarca, Youden | v2: GB (balanced), estació + FWI + municipi, recall ≥ 60 % | v3: CatBoost (unweighted), conjunt F depurat (24 cols), LOYO CV, recall ≥ 60 % | v3: Ensemble (LGBM+Cat+ET+RF) |
-|---|---|---|---|---|
-| **CV train** PR-AUC | 0,254 | 0,272 | **0,285** | 0,281 |
-| **CV train** ROC-AUC | 0,729 | 0,738 | 0,750 | **0,754** |
-| **CV train** Brier (sense calibrar) | 0,209 | 0,198 (cal: 0,092) | **0,091** | **0,091** |
-| **Test** PR-AUC | 0,282 | 0,284 | 0,271 (LGBM: **0,284**) | 0,280 |
-| **Test** ROC-AUC | 0,753 | 0,770 | 0,768 | 0,768 |
-| **Test** Recall | 74,4 % | 65,5 % | 64,9 % | 63,7 % |
-| **Test** Precisió | 17,5 % | 23,1 % | 22,6 % (LGBM: 22,8 %) | 21,8 % |
-| **Test** % alertes | 42,1 % | 28,0 % | 28,4 % | 28,9 % |
-| **Test** Brier (sense calibrar) | 0,205 | 0,199 (cal: 0,080) | **0,081** (LGBM: **0,080**) | **0,081** |
-| **Variant ≥ 10 ha** CV / Test PR-AUC | — | 0,170 / 0,086 | — | **0,191 / 0,131** (RF/1ha: **0,142**) |
+| Mètrica | v1: LR, meteo comarcal + comarca, Youden (2011–24) | v2: GB (balanced), estació + FWI + municipi, recall ≥ 60 % (2011–24) | v3: CatBoost (unweighted), conjunt F depurat, LOYO CV (2011–24) | v4: Ensemble (LGBM+Cat+ET+RF), conjunt I EGIF, LOYO CV (2011–22)* | v4: LightGBM, conjunt I EGIF (2011–22)* |
+|---|---|---|---|---|---|
+| **Split train / test** | 2011–21 / 2022–24 | 2011–21 / 2022–24 | 2011–21 / 2022–24 | 2011–19 / 2020–22 | 2011–19 / 2020–22 |
+| **Columnes** | 55 | 24 | 24 | 34 | 34 |
+| **CV train** PR-AUC | 0,254 | 0,272 | 0,285 | **0,320** | 0,309 |
+| **CV train** ROC-AUC | 0,729 | 0,738 | 0,750 | **0,768** | 0,767 |
+| **CV train** Recall | 73,3 % | 60,0 % | 60,0 % | 60,1 % | 60,1 % |
+| **CV train** Precisió | 19,5 % | 23,5 % | 23,7 % | 25,2 % | **26,5 %** |
+| **CV train** F1 | 0,308 | 0,338 | 0,340 | 0,355 | **0,368** |
+| **CV train** % alertes | 42,2 % | 28,7 % | 28,5 % | 27,5 % | **26,2 %** |
+| **CV train** Brier (sense cal.) | 0,209 | 0,198 (cal: 0,092) | **0,091** | **0,091** | **0,091** |
+| **Test** PR-AUC | 0,282 | **0,284** | 0,271 (LGBM: **0,284**) | 0,259 | 0,277 *(v2 mateix split: 0,240)* |
+| **Test** ROC-AUC | 0,753 | **0,770** | 0,768 | 0,757 | **0,770** |
+| **Test** Recall | 74,4 % | 65,5 % | 64,9 % | 55,6 % | 56,2 % |
+| **Test** Precisió | 17,5 % | 23,1 % | 22,6 % (LGBM: 22,8 %) | 22,8 % | **24,1 %** |
+| **Test** F1 | 0,283 | **0,342** | 0,335 (LGBM: 0,337) | 0,323 | 0,337 |
+| **Test** % alertes | 42,1 % | 28,0 % | 28,4 % | 25,7 % | **24,6 %** |
+| **Test** Brier (sense cal.) | 0,205 | 0,199 (cal: **0,080**) | 0,081 (LGBM: **0,080**) | 0,087 | 0,086 *(Dummy: 0,094)* |
+| **Variant ≥ 10 ha** CV PR-AUC | — | 0,170 | 0,191 (Ensemble) | **0,196** (CatBoost) | 0,167 |
+| **Variant ≥ 10 ha** Test PR-AUC | — | 0,086 | 0,131 (RF/1ha: 0,142) | **0,157** (CatBoost) | 0,111 |
+
+*\*Nota: la v4 avalua sobre 2020–2022 (últims 3 anys disponibles a l'EGIF per a Catalunya). Sobre aquest mateix split 2020–2022, la v2 obté **0,240** de Test PR-AUC (vs **0,277** de la v4 LightGBM, +0,037).*
 
 ### Abans i després (v1 vs v2)
 
