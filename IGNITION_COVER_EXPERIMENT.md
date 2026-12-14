@@ -20,11 +20,16 @@ cover around matched EGIF starting points. It does not modify the main model or 
   Its simplified map was created in 2019; the 2017–2018 comparisons are retrospective.
   For older EGIF locations with missing datum, this analysis assumes ETRS89 without
   verifying that assumption.
-- Eight fires with fewer than 100 valid map pixels in the area were excluded for
+- Nine fires with fewer than 100 valid map pixels in the area were excluded for
   both models. Models use identical remaining records and the same original features;
   the enhanced model adds six land-cover shares.
 
 ## Interpretation
+
+On this data-quality branch the saved `models/experiment_ignition_cover.csv` uses
+the additional candidate matches documented in `DATA_QUALITY_EXPERIMENT.md`.
+The 2022 evaluation cases are unchanged; earlier-year evaluation sets include new
+candidates and are not directly comparable to the prior branch's earlier years.
 
 The 2022 comparison covers 617 of 643 fires and 74 of 76 fires that reached 1 ha.
 This matched subset is not representative of the whole data set. In particular,
