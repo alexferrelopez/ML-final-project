@@ -77,8 +77,9 @@ for nom, p in prob_test.items():
     estil = "--" if nom.startswith("Baseline") or nom == NOM_1HA else "-"
     ax.plot(rec, prec, estil, label=f"{nom} ({average_precision_score(y_test, p):.2f})")
 ax.axhline(y_test.mean(), color="grey", ls=":", label=f"Atzar ({y_test.mean():.2f})")
+test_anys = f"{test['any'].min()}-{test['any'].max()}"
 ax.set(xlabel="Recall", ylabel="Precisió",
-       title=f"Variant >= {LLINDAR_HA_VARIANT:g} ha: corba precisió-recall al test 2022-2024")
+       title=f"Variant >= {LLINDAR_HA_VARIANT:g} ha: corba precisió-recall al test {test_anys}")
 ax.legend(fontsize=8)
 plt.tight_layout()
 plt.savefig(FIGURES / "22_variant_10ha.png", dpi=150)

@@ -130,7 +130,8 @@ y = np.arange(len(ordre))
 colors = ["#c44e52" if c else "#4c72b0" for c in ordre["Comarca"]]
 ax.barh(y, ordre["CV PR-AUC (mitjana)"], xerr=ordre["Error estàndard"], color=colors, alpha=0.8,
         label="Validació creuada (train, ± 1 EE)")
-ax.scatter(ordre["Test PR-AUC (mitjana)"], y, color="k", marker="D", zorder=3, label="Test 2022-2024 (informatiu)")
+test_anys = f"{test['any'].min()}-{test['any'].max()}"
+ax.scatter(ordre["Test PR-AUC (mitjana)"], y, color="k", marker="D", zorder=3, label=f"Test {test_anys} (informatiu)")
 ax.axvline(tall, color="grey", ls="--", lw=1, label="Millor - 1 error estàndard")
 ax.set_yticks(y)
 ax.set_yticklabels([v + ("  << ESCOLLIT" if e else "") for v, e in zip(ordre["Variant"], ordre["Escollit"])],

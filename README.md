@@ -159,6 +159,7 @@ data/raw, data/processed, figures/, models/
     - **Distància exacta de la ignició al nucli urbà** (`dist_nucli_urba_km`) i al **Parc de Bombers més proper** (`dist_bombers_incendi_km`, `n_bombers_20km_incendi`).
     - **Font de detecció** (`detectat_vigilancia`, `detectat_patrulla`, `detectat_112`).
     - **Emparellament XEMA a les coordenades exactes d'ignició** (amb normalització del vent a 10 m, 100 % vent local real i ajust tèrmic per altitud).
+  - **Etiquetes d'anys dinàmiques (`04`, `05`, `06`, `07`, `09` i `app.py`)**: tots els títols de figures, logs i pestanyes de l'app llegeixen automàticament els anys reals de train/test (`2011–2019` / `2020–2022`).
 
 ## Resultats
 

@@ -68,7 +68,7 @@ with st.sidebar:
     per_defecte = noms_munis.index("el Pont de Vilomara i Rocafort") if "el Pont de Vilomara i Rocafort" in noms_munis else 0
     municipi = st.selectbox("Municipi", noms_munis, index=per_defecte)
     data = st.date_input("Data", value=pd.Timestamp("2022-07-17"),
-                         min_value=pd.Timestamp("2011-01-01"), max_value=pd.Timestamp("2024-12-31"))
+                         min_value=incendis["data"].min().date(), max_value=incendis["data"].max().date())
     st.caption("Les condicions es carreguen de les dades reals d'aquell dia. "
                "Després les podeu modificar per simular escenaris.")
 
@@ -97,7 +97,7 @@ def slider(col, minim, maxim, pas, fmt="%.1f"):
     return st.slider(nom(col), minim, maxim, valor, pas, format=fmt, key=f"{col}_{clau}")
 
 
-tab_pred, tab_model, tab_casos = st.tabs(["Predicció", "Com funciona el model", "Grans incendis 2022-2024"])
+tab_pred, tab_model, tab_casos = st.tabs(["Predicció", "Com funciona el model", f"Grans incendis {meta['test_anys']}"])
 
 with tab_pred:
     c1, c2 = st.columns([1, 1.3])
@@ -111,6 +111,19 @@ with tab_pred:
             "ratxa_max": slider("ratxa_max", 0.0, 35.0, 0.5),
             "precipitacio": slider("precipitacio", 0.0, 100.0, 0.5),
         }
+        with st.expander("Detalls de l'avís i ubicació (v4)", expanded=True):
+            hora_det = st.slider("Hora de detecció", 0.0, 23.5, 14.0, 0.5, format="%.1f h", key=f"hora_{clau}")
+            font_det = st.selectbox("Font de l'avís", ["112 (ciutadà)", "Punt de vigilància", "Patrulla / Agents / Bombers"],
+                                    key=f"font_{clau}")
+            dist_nucli = st.slider("Distància al nucli urbà (km)", 0.0, 20.0, 2.0, 0.5, format="%.1f km", key=f"nucli_{clau}")
+            dist_bombers_def = float(np.clip(mun.get("dist_bombers_km", 5.0), 0.0, 40.0))
+            dist_bombers = st.slider("Distància al Parc de Bombers (km)", 0.0, 40.0, dist_bombers_def, 0.5,
+                                     format="%.1f km", key=f"bomb_{clau}")
+            n_bombers_def = int(mun.get("n_bombers_20km", 3))
+            n_bombers = st.number_input("Parcs de Bombers a < 20 km", 0, 25, n_bombers_def, key=f"nbomb_{clau}")
+            c_lat, c_lon = st.columns(2)
+            lat_inc = c_lat.number_input("Latitud ignició", 40.4, 42.9, float(mun["lat"]), step=0.01, format="%.4f", key=f"lat_{clau}")
+            lon_inc = c_lon.number_input("Longitud ignició", 0.1, 3.4, float(mun["lon"]), step=0.01, format="%.4f", key=f"lon_{clau}")
         with st.expander("Sequera dels dies anteriors"):
             x["balanc_hidric_30d"] = slider("balanc_hidric_30d", -250.0, 250.0, 5.0)
             x["pluja_7d"] = slider("pluja_7d", 0.0, 200.0, 1.0)
@@ -148,14 +161,16 @@ with tab_pred:
                     "dia_any_sin": np.sin(2 * np.pi * doy / 365.25), "dia_any_cos": np.cos(2 * np.pi * doy / 365.25),
                     "cap_de_setmana": int(data.dayofweek >= 5),
                     "log_densitat": np.log10(mun["densitat_poblacio"] + 1),
-                    "lat_incendi": mun["lat"], "lon_incendi": mun["lon"],
-                    "hora_det": 14.0, "hora_sin": np.sin(2 * np.pi * 14.0 / 24.0),
-                    "hora_cos": np.cos(2 * np.pi * 14.0 / 24.0),
-                    "hores_fins_posta": max(0.0, 18.0 + 1.8 * np.sin(2 * np.pi * (doy - 80) / 365.25) - 14.0),
-                    "detectat_vigilancia": 0, "detectat_patrulla": 0, "detectat_112": 1,
-                    "dist_nucli_urba_km": 2.0,
-                    "dist_bombers_incendi_km": mun.get("dist_bombers_km", 5.0),
-                    "n_bombers_20km_incendi": mun.get("n_bombers_20km", 3),
+                    "lat_incendi": lat_inc, "lon_incendi": lon_inc,
+                    "hora_det": hora_det, "hora_sin": np.sin(2 * np.pi * hora_det / 24.0),
+                    "hora_cos": np.cos(2 * np.pi * hora_det / 24.0),
+                    "hores_fins_posta": max(0.0, 18.0 + 1.8 * np.sin(2 * np.pi * (doy - 80) / 365.25) - hora_det),
+                    "detectat_vigilancia": int(font_det == "Punt de vigilància"),
+                    "detectat_patrulla": int(font_det == "Patrulla / Agents / Bombers"),
+                    "detectat_112": int(font_det == "112 (ciutadà)"),
+                    "dist_nucli_urba_km": dist_nucli,
+                    "dist_bombers_incendi_km": dist_bombers,
+                    "n_bombers_20km_incendi": int(n_bombers),
                     "comarca": incendis.loc[incendis["codi_comarca"] == codi_comarca, "comarca"].mode().iat[0]
                     if (incendis["codi_comarca"] == codi_comarca).any() else comarca})
     X = pd.DataFrame([entrada])[FEATURES]
@@ -174,8 +189,9 @@ with tab_pred:
                          "aquest percentatge acaben sent incendis grans")
         m[1].metric("Respecte de la mitjana", f"x{p / meta['proporcio_grans']:.1f}",
                     help=f"La mitjana d'incendis grans és el {meta['proporcio_grans']:.0%}")
+        anys_tot = f"{incendis['any'].min()}-{incendis['any'].max()}"
         m[2].metric("Percentil de risc", f"{percentil:.0%}",
-                    help="Percentatge d'incendis del 2011-2024 amb una probabilitat més baixa que aquesta")
+                    help=f"Percentatge d'incendis del {anys_tot} amb una probabilitat més baixa que aquesta")
         st.caption(f"El llindar d'alerta ({llindar:.1%}) es va triar perquè, als anys d'entrenament, "
                    f"detectés com a mínim el {meta['criteri_llindar'].split('>=')[1].strip()} dels incendis grans.")
         cc = st.columns(3)

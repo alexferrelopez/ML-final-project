@@ -127,7 +127,8 @@ print(f"KFold aleatori      PR-AUC={average_precision_score(y_train, p_rand):.3f
       f"ROC-AUC={roc_auc_score(y_train, p_rand):.3f}")
 print(f"GroupKFold per anys PR-AUC={average_precision_score(y_train, p_oof):.3f}  "
       f"ROC-AUC={roc_auc_score(y_train, p_oof):.3f}")
-print(f"Test 2022-2024      PR-AUC={average_precision_score(y_test, p_te):.3f}  "
+test_anys = f"{test['any'].min()}-{test['any'].max()}"
+print(f"Test {test_anys}      PR-AUC={average_precision_score(y_test, p_te):.3f}  "
       f"ROC-AUC={roc_auc_score(y_test, p_te):.3f}")
 
 # --- Bootstrap: interval de confiança de cada model i diferències APARELLADES ---------------------
@@ -178,10 +179,10 @@ for nom, p in prob_test.items():
     # El Dummy dona la mateixa puntuació a tothom: la seva corba PR és la línia horitzontal
     if not nom.startswith("Baseline: Dummy"):
         axes[1].plot(rec, prec, estil, label=f"{nom} ({average_precision_score(y_test, p):.2f})")
-axes[0].set(xlabel="Falsos positius (FPR)", ylabel="Recall (TPR)", title="Corba ROC (test 2022-2024)")
+axes[0].set(xlabel="Falsos positius (FPR)", ylabel="Recall (TPR)", title=f"Corba ROC (test {test_anys})")
 axes[1].axhline(y_test.mean(), color="grey", ls="--",
                 label=f"Baseline: Dummy (proporció) ({y_test.mean():.2f})")
-axes[1].set(xlabel="Recall", ylabel="Precision", title="Corba Precision-Recall (test 2022-2024)")
+axes[1].set(xlabel="Recall", ylabel="Precision", title=f"Corba Precision-Recall (test {test_anys})")
 for ax in axes:
     ax.legend(fontsize=8, loc="best")
 plt.tight_layout()
@@ -202,7 +203,7 @@ plt.close()
 test_res = (res[(res["Conjunt"] == "Test") & res["Criteri llindar"].isin([CRITERI, "0,5"])]
             .set_index("Model")[["ROC-AUC", "PR-AUC", "Recall", "Precision", "F1"]])
 test_res.plot.barh(figsize=(10, 6), width=0.8)
-plt.title(f"Comparació de models al test (2022-2024), llindar: {CRITERI}")
+plt.title(f"Comparació de models al test ({test_anys}), llindar: {CRITERI}")
 plt.xlim(0, 1)
 plt.gca().invert_yaxis()
 plt.tight_layout()
