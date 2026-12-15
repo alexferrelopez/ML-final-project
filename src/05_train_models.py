@@ -36,8 +36,9 @@ from sklearn.model_selection import StratifiedKFold, cross_val_predict
 
 from config import ANY_FI_TRAIN, DATA_PROCESSED, FIGURES, MODELS, RANDOM_STATE, RECALL_MINIM
 from features import TARGET, variables_escollides
-from modelatge import (NOM_ARBRE, NOM_GB, NOM_LR, NOM_REGLA, NOM_RF, ajusta_i_avalua,
-                       bootstrap_aparellat, crea_models, taula_llindars)
+from modelatge import (NOM_ARBRE, NOM_CAT, NOM_ENS, NOM_ET, NOM_GB, NOM_LGBM, NOM_LR, NOM_REGLA,
+                       NOM_RF, NOM_SPLINE_LR, ajusta_i_avalua, bootstrap_aparellat, crea_models,
+                       taula_llindars)
 
 warnings.filterwarnings("ignore", category=UserWarning)
 pd.set_option("display.width", 220)
@@ -126,7 +127,8 @@ print(f"KFold aleatori      PR-AUC={average_precision_score(y_train, p_rand):.3f
       f"ROC-AUC={roc_auc_score(y_train, p_rand):.3f}")
 print(f"GroupKFold per anys PR-AUC={average_precision_score(y_train, p_oof):.3f}  "
       f"ROC-AUC={roc_auc_score(y_train, p_oof):.3f}")
-print(f"Test 2022-2024      PR-AUC={average_precision_score(y_test, p_te):.3f}  "
+test_anys = f"{test['any'].min()}-{test['any'].max()}"
+print(f"Test {test_anys}      PR-AUC={average_precision_score(y_test, p_te):.3f}  "
       f"ROC-AUC={roc_auc_score(y_test, p_te):.3f}")
 
 # --- Bootstrap: interval de confiança de cada model i diferències APARELLADES ---------------------
@@ -134,13 +136,16 @@ yt = y_test.to_numpy()
 rng = np.random.default_rng(RANDOM_STATE)
 mostres = [idx for idx in (rng.integers(0, len(yt), len(yt)) for _ in range(1000)) if yt[idx].sum() > 0]
 print("\n=== Interval de confiança del 95 % de la PR-AUC al test (bootstrap, 1000 mostres) ===")
-for m in [NOM_LR, NOM_GB, NOM_RF, NOM_ARBRE, NOM_REGLA]:
+for m in [NOM_ENS, NOM_LGBM, NOM_CAT, NOM_ET, NOM_RF, NOM_GB, NOM_SPLINE_LR, NOM_LR, NOM_ARBRE, NOM_REGLA]:
+    if m not in prob_test:
+        continue
     v = [average_precision_score(yt[i], prob_test[m][i]) for i in mostres]
-    print(f"{m:28s} {average_precision_score(yt, prob_test[m]):.3f}  "
+    print(f"{m:32s} {average_precision_score(yt, prob_test[m]):.3f}  "
           f"[{np.percentile(v, 2.5):.3f} - {np.percentile(v, 97.5):.3f}]")
 
-parelles = [(NOM_LR, NOM_GB), (NOM_LR, NOM_RF), (NOM_LR, NOM_ARBRE), (NOM_LR, NOM_REGLA),
-            (NOM_GB, NOM_RF), (NOM_GB, NOM_REGLA)]
+parelles = [(millor, NOM_LR), (millor, NOM_GB), (millor, NOM_RF),
+            (millor, NOM_LGBM), (millor, NOM_CAT), (millor, NOM_REGLA), (NOM_LR, NOM_REGLA)]
+parelles = list(dict.fromkeys(p for p in parelles if p[0] != p[1] and p[0] in prob_test and p[1] in prob_test))
 boot = bootstrap_aparellat(yt, prob_test, parelles)
 boot.to_csv(MODELS / "bootstrap_aparellat.csv", index=False)
 print("\n=== Bootstrap APARELLAT de la diferència de PR-AUC al test (A - B) ===")
@@ -174,10 +179,10 @@ for nom, p in prob_test.items():
     # El Dummy dona la mateixa puntuació a tothom: la seva corba PR és la línia horitzontal
     if not nom.startswith("Baseline: Dummy"):
         axes[1].plot(rec, prec, estil, label=f"{nom} ({average_precision_score(y_test, p):.2f})")
-axes[0].set(xlabel="Falsos positius (FPR)", ylabel="Recall (TPR)", title="Corba ROC (test 2022-2024)")
+axes[0].set(xlabel="Falsos positius (FPR)", ylabel="Recall (TPR)", title=f"Corba ROC (test {test_anys})")
 axes[1].axhline(y_test.mean(), color="grey", ls="--",
                 label=f"Baseline: Dummy (proporció) ({y_test.mean():.2f})")
-axes[1].set(xlabel="Recall", ylabel="Precision", title="Corba Precision-Recall (test 2022-2024)")
+axes[1].set(xlabel="Recall", ylabel="Precision", title=f"Corba Precision-Recall (test {test_anys})")
 for ax in axes:
     ax.legend(fontsize=8, loc="best")
 plt.tight_layout()
@@ -198,7 +203,7 @@ plt.close()
 test_res = (res[(res["Conjunt"] == "Test") & res["Criteri llindar"].isin([CRITERI, "0,5"])]
             .set_index("Model")[["ROC-AUC", "PR-AUC", "Recall", "Precision", "F1"]])
 test_res.plot.barh(figsize=(10, 6), width=0.8)
-plt.title(f"Comparació de models al test (2022-2024), llindar: {CRITERI}")
+plt.title(f"Comparació de models al test ({test_anys}), llindar: {CRITERI}")
 plt.xlim(0, 1)
 plt.gca().invert_yaxis()
 plt.tight_layout()
@@ -223,7 +228,8 @@ test_millor = fila(millor, "Test")
 meta = {"model": millor, "llindar": llindar_millor, "llindar_youden": llindar_youden_millor,
         "criteri_llindar": CRITERI, "variables": VARS["variant"], "features": FEATURES,
         "numeriques": VARS["numeriques"], "categoriques": VARS["categoriques"],
-        "train_anys": f"2011-{ANY_FI_TRAIN}", "test_anys": f"{ANY_FI_TRAIN + 1}-2024",
+        "train_anys": f"{train['any'].min()}-{train['any'].max()}",
+        "test_anys": f"{test['any'].min()}-{test['any'].max()}",
         "proporcio_grans": float(df[TARGET].mean()),
         "test": {k: float(test_millor[k]) for k in ["ROC-AUC", "PR-AUC", "Recall", "Precision", "F1",
                                                     "% alertes", "Brier"]}}

@@ -21,9 +21,12 @@ la resta de variables "del dia"), mai dies posteriors.
 
 import numpy as np
 
-# Factors de durada del dia per mes (DMC) i d'evapotranspiració (DC), Van Wagner (1987)
-LE_DMC = np.array([6.5, 7.5, 9.0, 12.8, 13.9, 13.9, 12.4, 10.9, 9.4, 8.0, 7.0, 6.0])
-LF_DC = np.array([-1.6, -1.6, -1.6, 0.9, 3.8, 5.8, 6.4, 5.0, 2.4, 0.4, -1.6, -1.6])
+# Factors de durada del dia per mes (DMC) i d'evapotranspiració (DC), ajustats per a latitud
+# mediterrània (~41.5° N, Catalunya; Lawson & Armitage 2008 / Van Wagner 1987).
+# A l'hivern i primavera els dies són més llargs que al Canadà (46° N), capturant millor
+# l'assecament del combustible en incendis de febrer-març.
+LE_DMC = np.array([7.9, 8.4, 9.4, 12.3, 13.4, 13.6, 12.2, 10.9, 9.6, 8.5, 7.7, 7.0])
+LF_DC = np.array([-1.0, -1.0, -0.5, 1.2, 3.8, 5.6, 6.2, 5.0, 2.6, 0.8, -0.8, -1.0])
 
 # Valors inicials estàndard
 FFMC0, DMC0, DC0 = 85.0, 6.0, 15.0

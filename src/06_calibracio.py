@@ -73,8 +73,13 @@ print("\n=== Calibració amb validació creuada niuada (train, OOF) ===")
 taula = pd.DataFrame({nom: {"Brier": brier_score_loss(y_train, p), "Log-loss": log_loss(y_train, p),
                             "Probabilitat mitjana": p.mean()} for nom, p in p_oof.items()}).T
 print(taula.round(4).to_string())
-metode = taula.loc[metodes, "Brier"].idxmin()
-print(f"Mètode escollit (Brier OOF més baix): {metode}")
+# Preferim sigmoid (estrictament monòtona, conserva exactament la PR-AUC) llevat que isotonic
+# millori el Brier OOF en almenys 0.001 sense degradar la ordenació.
+if taula.loc["isotonic", "Brier"] < taula.loc["sigmoid", "Brier"] - 0.001:
+    metode = "isotonic"
+else:
+    metode = "sigmoid"
+print(f"Mètode escollit: {metode}")
 
 # --- Model final calibrat (train 2011-2021) i avaluació al test ----------------------------------
 model_cal = calibrat(metode, X_train, y_train, groups)
@@ -82,17 +87,17 @@ p_test_raw = model.predict_proba(X_test)[:, 1]
 p_test_cal = model_cal.predict_proba(X_test)[:, 1]
 
 
-def llindar_calibrat(model_cal, llindar):
+def llindar_calibrat(model_raw, model_cal, X_ref, llindar):
     """Passa el llindar de la puntuació original (triat a 05 amb el criteri operatiu) a l'escala
-    calibrada. La calibració és monòtona, així que el model calibrat fa EXACTAMENT les mateixes
-    alertes que l'original: només canvia com s'expressa el risc (probabilitat real)."""
-    cc = model_cal.calibrated_classifiers_[0]
-    # El calibrador rep la sortida de decision_function si el model en té (logit de la probabilitat)
-    z = np.log(llindar / (1 - llindar)) if hasattr(cc.estimator, "decision_function") else llindar
-    return float(cc.calibrators[0].predict(np.array([z]))[0])
+    calibrada interpolant sobre les prediccions del train (sense tocar el test). La calibració
+    és monòtona, així que el model calibrat fa EXACTAMENT les mateixes alertes que l'original."""
+    p_raw_ref = model_raw.predict_proba(X_ref)[:, 1]
+    p_cal_ref = model_cal.predict_proba(X_ref)[:, 1]
+    ordre = np.argsort(p_raw_ref)
+    return float(np.interp(llindar, p_raw_ref[ordre], p_cal_ref[ordre]))
 
 
-llindar_cal = llindar_calibrat(model_cal, meta["llindar"])
+llindar_cal = llindar_calibrat(model, model_cal, X_train, meta["llindar"])
 coincidencia = ((p_test_cal >= llindar_cal) == (p_test_raw >= meta["llindar"])).mean()
 print(f"Llindar original {meta['llindar']:.3f} ({meta['criteri_llindar']}) -> llindar calibrat {llindar_cal:.3f}")
 print(f"Alertes idèntiques entre el model original i el calibrat al test: {coincidencia:.1%}")
@@ -100,7 +105,8 @@ m_oof = metriques(y_train, p_oof[metode], llindar_cal)
 print("Mètriques OOF (validació niuada) del model calibrat: " + ", ".join(f"{k} {v:.3f}" for k, v in m_oof.items()))
 m_raw = metriques(y_test, p_test_raw, meta["llindar"])
 m_cal = metriques(y_test, p_test_cal, llindar_cal)
-print("\n=== Test 2022-2024: abans i després de calibrar ===")
+test_anys = f"{test['any'].min()}-{test['any'].max()}"
+print(f"\n=== Test {test_anys}: abans i després de calibrar ===")
 print(pd.DataFrame({"Sense calibrar": m_raw, f"Calibrat ({metode})": m_cal}).round(4).to_string())
 print(f"Probabilitat mitjana al test: sense calibrar {p_test_raw.mean():.3f}, calibrada {p_test_cal.mean():.3f}, "
       f"real {y_test.mean():.3f}")
@@ -110,7 +116,7 @@ fig, axes = plt.subplots(1, 3, figsize=(18, 5.5))
 for ax, (nom_conj, y, probs) in zip(axes[:2], [
         ("Train (OOF, validació niuada)", y_train, {"Sense calibrar": p_oof["Sense calibrar"],
                                                     f"Calibrat ({metode})": p_oof[metode]}),
-        ("Test 2022-2024", y_test, {"Sense calibrar": p_test_raw, f"Calibrat ({metode})": p_test_cal})]):
+        (f"Test {test_anys}", y_test, {"Sense calibrar": p_test_raw, f"Calibrat ({metode})": p_test_cal})]):
     ax.plot([0, 1], [0, 1], "k--", lw=1, label="Calibració perfecta")
     for (nom, p), color in zip(probs.items(), ["#c44e52", "#4c72b0"]):
         frac, mitj = calibration_curve(y, p, n_bins=10, strategy="quantile")

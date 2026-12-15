@@ -19,7 +19,9 @@ la superfície.
 | Dades meteorològiques diàries XEMA (Meteocat) | Temperatura, humitat, pluja, vent i evapotranspiració per estació | [7bvh-jvq2](https://analisi.transparenciacatalunya.cat/d/7bvh-jvq2) |
 | Metadades de les estacions XEMA | Comarca i coordenades de cada estació | [yqwd-vj5e](https://analisi.transparenciacatalunya.cat/d/yqwd-vj5e) |
 | Caps de municipi georeferenciats | Latitud i longitud de cada municipi | [wpyq-we8x](https://analisi.transparenciacatalunya.cat/d/wpyq-we8x) |
-| Situació geogràfica dels ens locals | Altitud, superfície i població de cada municipi | [ehvx-5ty7](https://analisi.transparenciacatalunya.cat/d/ehvx-5ty7) |
+| Situació geogràfica dels ens locals | Altitud, superfície, orografia i població de cada municipi | [ehvx-5ty7](https://analisi.transparenciacatalunya.cat/d/ehvx-5ty7) |
+| Equipaments de Catalunya (Parcs de Bombers) | Coordenades de 144 parcs de bombers | [8gmd-gz7i](https://analisi.transparenciacatalunya.cat/d/8gmd-gz7i) |
+| Històric EGIF 1995-2010 (opcional local) | Priors estructurals per municipi estrictament previs a 2011 | `data/raw/egif_pif_1968_2023.csv.gz` |
 
 ## Com executar-ho
 
@@ -136,9 +138,82 @@ data/raw, data/processed, figures/, models/
 - **Variant ≥ 10 ha** (`09_variant_10ha.py`, amb `LLINDAR_HA_VARIANT` a `config.py`): el mateix
   procediment amb un objectiu més exigent.
 
+### Millores de la versió 3
+
+- **Qualitat de dades i unions (`01_download_data.py`, `02_build_dataset.py`, `fwi.py`):**
+  - **Normalització del vent a 10 m**: incorpora les estacions de 6 m (`1504`/`1513`, abans omeses) i escala el vent de 6 m i 2 m a 10 m amb el perfil potencial ($\alpha = 0,16$).
+  - **Unió meteorològica 3D i estació específica de vent**: selecciona l'estació propera penalitzant el desnivell (100 m $\approx$ 1 km), ajusta la temperatura per gradient altitudinal ($-6,5\,^\circ\text{C/km}$) i cerca l'estació més propera amb **vent real** (passa d'un 82,6 % a un **100,0 %** dels incendis amb vent local real) recalculant ISI/FWI.
+  - **FWI mediterrani (`fwi.py`)**: factors de durada del dia ajustats a la latitud de Catalunya (~41,5° N).
+  - **Variables noves + depuració**: radiació solar global (`1400`), direcció del vent descomposta en component Nord/Tramuntana i Oest/Ponent (`1509`–`1511`), recuperació nocturna (`temp_min`, `hr_max`, `amplitud_termica`), proximitat a 144 Parcs de Bombers (`dist_bombers_km`, `n_bombers_20km`) i priors estructurals EGIF estrictament previs al dataset (1995–2010), eliminant variables redundants/sorolloses (`dist_estacio_km`, `incendis_comarca_7d`, `pluja_7d`, `pluja_30d`, `dies_sense_pluja`, `balanc_hidric_30d`).
+- **Validació i modelatge (`modelatge.py`, `04`–`06`, `09`):**
+  - Validació creuada **Leave-One-Year-Out** (11 folds, un per any de 2011 a 2021).
+  - Nous models: **Regressió logística amb Splines**, **Extra Trees**, **LightGBM**, **CatBoost** i un **Ensemble soft** (LGBM + CatBoost + Extra Trees + Random Forest).
+  - **Arbres sense `class_weight="balanced"`**: millora la PR-AUC i la ROC-AUC a la CV i fa que els models ja surtin calibrats de sèrie (Brier de **0,091** a la CV i **0,080–0,081** al test sense necessitar calibració posterior).
+
+### Millores de la versió 4 (branca `v4-egif-row-level`)
+
+- **Unió fila a fila amb l'EGIF (2011–2022, 6.486 incendis; train 2011–2019, test 2020–2022):**
+  - Incorpora informació estrictament coneguda en el **moment exacte de l'avís** (zero leakage):
+    - **Hora exacta de detecció** (`hora_det`, `hora_sin`, `hora_cos`) i **hores de llum fins a la posta de sol** (`hores_fins_posta`).
+    - **Coordenades exactes d'ignició** (`lat_incendi`, `lon_incendi`) en lloc del centre del municipi.
+    - **Distància exacta de la ignició al nucli urbà** (`dist_nucli_urba_km`) i al **Parc de Bombers més proper** (`dist_bombers_incendi_km`, `n_bombers_20km_incendi`).
+    - **Font de detecció** (`detectat_vigilancia`, `detectat_patrulla`, `detectat_112`).
+    - **Emparellament XEMA a les coordenades exactes d'ignició** (amb normalització del vent a 10 m, 100 % vent local real i ajust tèrmic per altitud).
+  - **Etiquetes d'anys dinàmiques (`04`, `05`, `06`, `07`, `09` i `app.py`)**: tots els títols de figures, logs i pestanyes de l'app llegeixen automàticament els anys reals de train/test (`2011–2019` / `2020–2022`).
+
 ## Resultats
 
-### Abans i després
+### Comparació directa sobre el mateix split (2011–2019 train LOYO CV / 2020–2022 test, `04_seleccio_variables.py`)
+
+| Conjunt (sense comarca) | Columnes | CV PR-AUC (Spline-LR) | CV PR-AUC (LightGBM) | Test PR-AUC (Spline-LR) | Test PR-AUC (LightGBM) |
+|---|---|---|---|---|---|
+| A. Meteo comarcal (v1) | 14 | 0,227 | 0,237 | 0,213 | 0,196 |
+| E. Estació + FWI + municipi (v2) | 24 | 0,268 | 0,294 | 0,219 | 0,240 |
+| F. v3 depurat (radiació, vent dir., Tmin/HRmax) | 24 | 0,275 | 0,294 | 0,213 | 0,244 |
+| **I. v4: F + avís EGIF (escollit, 1 EE)** | **34** | **0,293** | **0,321** | **0,250** | **0,276** |
+
+### Models v4 sobre el conjunt I (train 2011–2019 LOYO CV, test 2020–2022, llindar recall ≥ 60 %)
+
+| Model | CV PR-AUC | CV ROC-AUC | Test PR-AUC | Test ROC-AUC | Test Recall | Test Precisió | % alertes | Test Brier |
+|---|---|---|---|---|---|---|---|---|
+| Baseline Dummy | 0,102 | 0,449 | 0,105 | 0,500 | 0 % | 0 % | 0 % | 0,094 |
+| Baseline regla del 30 | 0,154 | 0,614 | 0,144 | 0,612 | 84,6 % | 11,5 % | 77,2 % | 0,281 |
+| Regressió logística (Splines) | 0,281 | 0,745 | 0,250 | 0,757 | 60,5 % | 22,4 % | 28,5 % | 0,087 |
+| Random Forest | 0,300 | 0,757 | 0,246 | 0,735 | 58,0 % | 22,1 % | 27,6 % | 0,088 |
+| Extra Trees | 0,314 | 0,761 | 0,251 | 0,744 | 53,1 % | 21,2 % | 26,4 % | 0,087 |
+| CatBoost | 0,315 | 0,761 | 0,247 | 0,753 | 57,4 % | 22,1 % | 27,4 % | 0,088 |
+| **LightGBM** | 0,309 | 0,767 | **0,277** | **0,770** | 56,2 % | **24,1 %** | **24,6 %** | **0,086** |
+| **Ensemble (escollit per CV)** | **0,320** | **0,768** | 0,259 | 0,757 | 55,6 % | 22,8 % | 25,7 % | 0,087 |
+
+- **Variant ≥ 10 ha (v4):** `CatBoost` arriba a **0,196 CV PR-AUC / 0,850 CV ROC-AUC** i **0,157 Test PR-AUC / 0,792 Test ROC-AUC**, superant el model d'1 ha reutilitzat (0,123).
+- Les **7 variables més importants al test** (`07_interpret.py`) són totes noves variables d'avís de la v4 (coordenades exactes, distància al nucli urbà, hora de detecció, hores fins a la posta de sol i distància al Parc de Bombers).
+
+### Evolució completa v1 -> v2 -> v3 -> v4
+
+| Mètrica | v1: LR, meteo comarcal + comarca, Youden (2011–24) | v2: GB (balanced), estació + FWI + municipi, recall ≥ 60 % (2011–24) | v3: CatBoost (unweighted), conjunt F depurat, LOYO CV (2011–24) | v4: Ensemble (LGBM+Cat+ET+RF), conjunt I EGIF, LOYO CV (2011–22)* | v4: LightGBM, conjunt I EGIF (2011–22)* |
+|---|---|---|---|---|---|
+| **Split train / test** | 2011–21 / 2022–24 | 2011–21 / 2022–24 | 2011–21 / 2022–24 | 2011–19 / 2020–22 | 2011–19 / 2020–22 |
+| **Columnes** | 55 | 24 | 24 | 34 | 34 |
+| **CV train** PR-AUC | 0,254 | 0,272 | 0,285 | **0,320** | 0,309 |
+| **CV train** ROC-AUC | 0,729 | 0,738 | 0,750 | **0,768** | 0,767 |
+| **CV train** Recall | 73,3 % | 60,0 % | 60,0 % | 60,1 % | 60,1 % |
+| **CV train** Precisió | 19,5 % | 23,5 % | 23,7 % | 25,2 % | **26,5 %** |
+| **CV train** F1 | 0,308 | 0,338 | 0,340 | 0,355 | **0,368** |
+| **CV train** % alertes | 42,2 % | 28,7 % | 28,5 % | 27,5 % | **26,2 %** |
+| **CV train** Brier (sense cal.) | 0,209 | 0,198 (cal: 0,092) | **0,091** | **0,091** | **0,091** |
+| **Test** PR-AUC | 0,282 | **0,284** | 0,271 (LGBM: **0,284**) | 0,259 | 0,277 *(v2 mateix split: 0,240)* |
+| **Test** ROC-AUC | 0,753 | **0,770** | 0,768 | 0,757 | **0,770** |
+| **Test** Recall | 74,4 % | 65,5 % | 64,9 % | 55,6 % | 56,2 % |
+| **Test** Precisió | 17,5 % | 23,1 % | 22,6 % (LGBM: 22,8 %) | 22,8 % | **24,1 %** |
+| **Test** F1 | 0,283 | **0,342** | 0,335 (LGBM: 0,337) | 0,323 | 0,337 |
+| **Test** % alertes | 42,1 % | 28,0 % | 28,4 % | 25,7 % | **24,6 %** |
+| **Test** Brier (sense cal.) | 0,205 | 0,199 (cal: **0,080**) | 0,081 (LGBM: **0,080**) | 0,087 | 0,086 *(Dummy: 0,094)* |
+| **Variant ≥ 10 ha** CV PR-AUC | — | 0,170 | 0,191 (Ensemble) | **0,196** (CatBoost) | 0,167 |
+| **Variant ≥ 10 ha** Test PR-AUC | — | 0,086 | 0,131 (RF/1ha: 0,142) | **0,157** (CatBoost) | 0,111 |
+
+*\*Nota: la v4 avalua sobre 2020–2022 (últims 3 anys disponibles a l'EGIF per a Catalunya). Sobre aquest mateix split 2020–2022, la v2 obté **0,240** de Test PR-AUC (vs **0,277** de la v4 LightGBM, +0,037).*
+
+### Abans i després (v1 vs v2)
 
 | | v1: regressió logística, meteo comarcal + comarca, llindar Youden | v2: Gradient Boosting, estació + FWI + municipi (sense comarca), llindar recall ≥ 60 % | v2 calibrat (sigmoid) |
 |---|---|---|---|

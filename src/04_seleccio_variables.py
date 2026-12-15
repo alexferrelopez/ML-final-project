@@ -20,15 +20,16 @@ el model depèn menys de l'historial de registres de cada comarca.
 import json
 import warnings
 
+import lightgbm as lgb
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
-from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score
 from sklearn.model_selection import GridSearchCV
 from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import SplineTransformer
 
 from config import ANY_FI_TRAIN, DATA_PROCESSED, FIGURES, MODELS, RANDOM_STATE
 from features import CONJUNTS, TARGET, make_preprocessor
@@ -48,16 +49,20 @@ n_comarques = (train["comarca"].value_counts() >= 30).sum() + 1  # columnes del 
 def models(numeriques, categoriques):
     return {
         "LR": (Pipeline([("pre", make_preprocessor(numeriques, categoriques, scale=True)),
-                         ("clf", LogisticRegression(class_weight="balanced", max_iter=5000))]),
-               {"clf__C": [0.01, 0.1, 1, 10, 100]}),
-        "GB": (Pipeline([("pre", make_preprocessor(numeriques, categoriques, scale=False)),
-                         ("clf", HistGradientBoostingClassifier(class_weight="balanced", max_iter=300,
-                                                                random_state=RANDOM_STATE))]),
-               {"clf__learning_rate": [0.02, 0.05, 0.1], "clf__max_depth": [2, 3, 4]}),
+                         ("spl", SplineTransformer(n_knots=4, degree=2, include_bias=False)),
+                         ("clf", LogisticRegression(max_iter=5000))]),
+               {"clf__C": [0.005, 0.02, 0.1]}),
+        "GB": (Pipeline([("pre", make_preprocessor(numeriques, categoriques, scale=False, impute=False)),
+                         ("clf", lgb.LGBMClassifier(n_estimators=250, learning_rate=0.02, num_leaves=15,
+                                                    min_child_samples=40, subsample=0.8, subsample_freq=1,
+                                                    colsample_bytree=0.7, reg_alpha=1.0, reg_lambda=5.0,
+                                                    random_state=RANDOM_STATE, verbose=-1, n_jobs=-1))]),
+               {"clf__min_child_samples": [30, 50]}),
     }
 
 
 files, per_fold = [], {}
+n_splits = CV.get_n_splits(groups=groups)
 for nom_conjunt, numeriques in CONJUNTS.items():
     for amb_comarca in [True, False]:
         categoriques = ["comarca"] if amb_comarca else []
@@ -70,7 +75,7 @@ for nom_conjunt, numeriques in CONJUNTS.items():
             cerca = GridSearchCV(model, grid, scoring="average_precision", cv=CV, n_jobs=-1)
             cerca.fit(train[features], y_train, groups=groups)
             i = cerca.best_index_
-            folds.append([cerca.cv_results_[f"split{k}_test_score"][i] for k in range(CV.n_splits)])
+            folds.append([cerca.cv_results_[f"split{k}_test_score"][i] for k in range(n_splits)])
             fila[f"CV PR-AUC {nom_model}"] = cerca.best_score_
             fila[f"Test PR-AUC {nom_model}"] = average_precision_score(
                 y_test, cerca.best_estimator_.predict_proba(test[features])[:, 1])
@@ -125,7 +130,8 @@ y = np.arange(len(ordre))
 colors = ["#c44e52" if c else "#4c72b0" for c in ordre["Comarca"]]
 ax.barh(y, ordre["CV PR-AUC (mitjana)"], xerr=ordre["Error estàndard"], color=colors, alpha=0.8,
         label="Validació creuada (train, ± 1 EE)")
-ax.scatter(ordre["Test PR-AUC (mitjana)"], y, color="k", marker="D", zorder=3, label="Test 2022-2024 (informatiu)")
+test_anys = f"{test['any'].min()}-{test['any'].max()}"
+ax.scatter(ordre["Test PR-AUC (mitjana)"], y, color="k", marker="D", zorder=3, label=f"Test {test_anys} (informatiu)")
 ax.axvline(tall, color="grey", ls="--", lw=1, label="Millor - 1 error estàndard")
 ax.set_yticks(y)
 ax.set_yticklabels([v + ("  << ESCOLLIT" if e else "") for v, e in zip(ordre["Variant"], ordre["Escollit"])],

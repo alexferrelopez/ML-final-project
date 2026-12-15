@@ -20,8 +20,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import pandas as pd
 import requests
 
-from config import (DATA_RAW, ID_CAPS_MUNICIPI, ID_ENS_LOCALS, ID_ESTACIONS, ID_INCENDIS,
-                    ID_XEMA_DIARIES, SOCRATA, XEMA_ANY_FI, XEMA_ANY_INICI, XEMA_VARIABLES)
+from config import (DATA_RAW, ID_CAPS_MUNICIPI, ID_ENS_LOCALS, ID_EQUIPAMENTS, ID_ESTACIONS,
+                    ID_INCENDIS, ID_XEMA_DIARIES, SOCRATA, XEMA_ANY_FI, XEMA_ANY_INICI, XEMA_VARIABLES)
 
 
 def get_csv(url, params=None, retries=4):
@@ -76,10 +76,56 @@ def download_xema():
         print(f"XEMA {codi} {nom}: {len(df):,} files ({time.time() - t0:.0f} s)")
 
 
+def download_parcs_bombers():
+    """Baixa els Parcs de Bombers georeferenciats del catàleg d'Equipaments de Catalunya."""
+    out = DATA_RAW / "parcs_bombers.csv"
+    if out.exists():
+        print("Parcs de Bombers: ja descarregat")
+        return
+    params = {
+        "$select": "idequipament,nom,categoria,poblacio,codi_municipi,comarca,latitud,longitud",
+        "$where": "upper(categoria) like '%PARCS DE BOMBERS%'",
+        "$limit": 5000,
+    }
+    df = get_csv(f"{SOCRATA}/resource/{ID_EQUIPAMENTS}.csv", params)
+    df.to_csv(out, index=False)
+    print(f"Parcs de Bombers: {len(df)} files")
+
+
+URL_EGIF = "https://raw.githubusercontent.com/RafaelRoq/incendios-es/main/incendios_pif.csv.gz"
+
+
+def download_egif():
+    """Baixa l'extracte EGIF (Partes de Incendio Forestal 1968-2023) necessari per a la v4."""
+    out = DATA_RAW / "egif_pif_1968_2023.csv.gz"
+    if out.exists():
+        print("EGIF (1968-2023): ja descarregat")
+        return
+    for intent in range(4):
+        try:
+            with requests.get(URL_EGIF, stream=True, timeout=180) as r:
+                r.raise_for_status()
+                with out.open("wb") as f:
+                    for chunk in r.iter_content(chunk_size=1 << 20):
+                        if chunk:
+                            f.write(chunk)
+            print(f"EGIF (1968-2023): {out.stat().st_size / (1024 * 1024):.1f} MB")
+            return
+        except Exception as e:
+            if out.exists():
+                out.unlink()
+            if intent == 3:
+                raise
+            print(f"  error EGIF ({e}), reintentant...")
+            time.sleep(3 * (intent + 1))
+
+
 if __name__ == "__main__":
     download_taula(ID_INCENDIS, "incendis_2011_2024.csv", "Incendis")
     download_taula(ID_ESTACIONS, "estacions_xema.csv", "Estacions")
     download_taula(ID_CAPS_MUNICIPI, "municipis_coordenades.csv", "Coordenades dels municipis")
     download_taula(ID_ENS_LOCALS, "ens_locals.csv", "Altitud i població dels municipis")
+    download_parcs_bombers()
+    download_egif()
     download_xema()
     print("Descàrrega completa a", DATA_RAW)
