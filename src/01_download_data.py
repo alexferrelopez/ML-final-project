@@ -92,11 +92,40 @@ def download_parcs_bombers():
     print(f"Parcs de Bombers: {len(df)} files")
 
 
+URL_EGIF = "https://raw.githubusercontent.com/RafaelRoq/incendios-es/main/incendios_pif.csv.gz"
+
+
+def download_egif():
+    """Baixa l'extracte EGIF (Partes de Incendio Forestal 1968-2023) necessari per a la v4."""
+    out = DATA_RAW / "egif_pif_1968_2023.csv.gz"
+    if out.exists():
+        print("EGIF (1968-2023): ja descarregat")
+        return
+    for intent in range(4):
+        try:
+            with requests.get(URL_EGIF, stream=True, timeout=180) as r:
+                r.raise_for_status()
+                with out.open("wb") as f:
+                    for chunk in r.iter_content(chunk_size=1 << 20):
+                        if chunk:
+                            f.write(chunk)
+            print(f"EGIF (1968-2023): {out.stat().st_size / (1024 * 1024):.1f} MB")
+            return
+        except Exception as e:
+            if out.exists():
+                out.unlink()
+            if intent == 3:
+                raise
+            print(f"  error EGIF ({e}), reintentant...")
+            time.sleep(3 * (intent + 1))
+
+
 if __name__ == "__main__":
     download_taula(ID_INCENDIS, "incendis_2011_2024.csv", "Incendis")
     download_taula(ID_ESTACIONS, "estacions_xema.csv", "Estacions")
     download_taula(ID_CAPS_MUNICIPI, "municipis_coordenades.csv", "Coordenades dels municipis")
     download_taula(ID_ENS_LOCALS, "ens_locals.csv", "Altitud i població dels municipis")
     download_parcs_bombers()
+    download_egif()
     download_xema()
     print("Descàrrega completa a", DATA_RAW)
